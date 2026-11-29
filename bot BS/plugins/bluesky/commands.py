@@ -30,10 +30,13 @@ from psycopg.types.json import Json
 from core import Coalition, Plugin, Server, Status, command, utils
 from services.bot import DCSServerBot
 
+from . import autoroles
 from . import scores as sc
 from .listener import BlueSkyEventListener
 
 PARIS = ZoneInfo('Europe/Paris')
+N = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟']   # numéros des cartes d'autorôles (Discord s'arrête à 10)
+L = [chr(0x1F1E6 + i) for i in range(20)]   # lettres 🇦 🇧 🇨… (cartes de plus de 10 rôles)
 DEFAULTS = {
     'scores_file': 'Scores.lua',   # relatif au dossier Saved Games de l'instance DCS
     'stats_interval': 60,          # s entre deux lectures de Scores.lua
@@ -58,9 +61,41 @@ DEFAULTS = {
     'mission_channel': 1419768783282896987,   # salon des briefings (#missions-dcs), -1 = n'importe quel salon
     'signup_channel': 1562459201618452540,    # salon où le bot poste le sondage d'inscription
     'publish_role': 'DCS Admin',              # rôle (de main.yaml) qui peut publier une mission
-    'voice_stats': True,                      # temps passé en vocal (total par jour, sans nom) pour le site
+    'voice_stats': True,                      # temps par jour où au moins un vocal est occupé (sans nom) pour le site
     'voice_delay': 30,                        # s : après une entrée/sortie de vocal, envoi au site groupé (« En vocal maintenant »)
     'vote_delay': 1,                          # min : après un vote, envoi au site groupé (tous les votes de cette minute)
+    # Salon des autorôles (-1 = coupé) : message d'accueil puis une carte par groupe, un emoji par rôle (réagir = prendre,
+    # retirer sa réaction = rendre). exclusive : un seul rôle du groupe à la fois. Emojis différents sur une même carte.
+    # Messages du bot dans ce salon refaits au démarrage (le salon ne doit contenir que les siens).
+    'autoroles': {
+        'channel': 1575049759247442024,
+        'title': '🎖️ Choisis tes rôles',
+        'text': ('Bienvenue dans la **Blue Sky** !\n\n'
+                 'Montre aux autres pilotes **sur quoi tu voles** : réagis avec l\'emoji de chaque rôle qui te '
+                 'correspond dans les cartes ci-dessous. Ils s\'affichent sur ton profil Discord.\n\n'
+                 '✈️ Tes **modules** : on sait qui appeler pour monter une patrouille ou une mission.\n'
+                 '🎮 Tes **simulateurs** et tes **passions** : pour trouver des pilotes qui te ressemblent.\n\n'
+                 '**Retire ta réaction** pour rendre un rôle. Tu peux changer quand tu veux.'),
+        'groups': [
+            {'title': '🎮 Simulateurs', 'text': 'Sur quoi tu joues ?',
+             'roles': [('🎯', 1326596556589240380), ('🌍', 1326596758075346966), ('💥', 1326596907312746659)]},
+            {'title': '🚁 Hélicoptères', 'text': 'Les hélicos que tu pilotes sur DCS.',
+             'roles': [(N[0], 1470051523600978024), (N[1], 1470053210424344687), (N[2], 1470051390025105449),
+                       (N[3], 1531288571149815878)]},
+            {'title': '✈️ Avions', 'text': 'Les avions que tu pilotes sur DCS.',
+             'roles': [(L[0], 1391828606908371097), (L[1], 1390121693850107914), (L[2], 1531288712489599046),
+                       (L[3], 1391828540055617708), (L[4], 1391828466592383137), (L[5], 1391828724810383430),
+                       (L[6], 1470051241013940315), (L[7], 1470051670124921056), (L[8], 1531288648987967588),
+                       (L[9], 1470052624844984476), (L[10], 1575054016759472240), (L[11], 1470051892687016098),
+                       (L[12], 1531288925174235289)]},
+            {'title': '❤️ Passions', 'text': 'Ce qui te fait vibrer en dehors du simu.',
+             'roles': [('🛫', 1303002454291386368), ('🏎️', 1303001991668301845)]},
+            {'title': '🎂 Âge', 'exclusive': True,
+             'roles': [('🧒', 865029390412283915), ('🧓', 865029035818090526)]},
+            {'title': '👤 Genre', 'exclusive': True,
+             'roles': [('👨', 865026534019825696), ('👩', 865027318442622987)]},
+        ],
+    },
     # Commandes slash des autres plugins à masquer (« groupe » ou « groupe sous-commande »).
     # Les plugins restent chargés : mission, monitoring… en ont besoin.
     'hide_commands': [
@@ -113,8 +148,9 @@ class BlueSky(Plugin[BlueSkyEventListener]):
         self._live_idle: dict[str, datetime] = {}  # dernier envoi « serveur vide », par serveur
         self._trails: dict[str, dict[str, list]] = {}  # trajectoires depuis le décollage, par serveur puis avion
         self._trails_sent: dict[str, datetime | None] = {}  # None = dernier envoi vide
-        self._voice: dict[int, datetime] = {}  # membre en vocal → depuis quand (temps pas encore compté)
+        self._voice: datetime | None = None  # au moins un vocal occupé depuis quand (temps pas encore compté)
         self._voice_since: dict[int, datetime] = {}  # salon vocal occupé → depuis quand (page Discord du site)
+        self._role_msgs: dict[int, dict] = {}  # cartes du salon des autorôles : id du message → son groupe
         self._polls: set[int] = set()          # messages des sondages d'inscription (pour réagir aux votes)
         self._push_soon: asyncio.Task | None = None
         self._publish_menu = app_commands.ContextMenu(name='Publier sur le site', callback=self.publish_mission)
@@ -220,8 +256,29 @@ class BlueSky(Plugin[BlueSkyEventListener]):
         if int(self.cfg()['live_interval']) > 0:
             self.live_loop.change_interval(seconds=max(5, int(self.cfg()['live_interval'])))
             self.live_loop.start()
+        self._roles_task = asyncio.create_task(self.sync_roles())
+
+    async def sync_roles(self) -> None:
+        await self.bot.wait_until_ready()
+        try:
+            text, self._role_msgs = await autoroles.sync(self.bot, self.cfg()['autoroles'], self.cfg()['site_url'],
+                                                         self.report)
+            self.log.info('BlueSky: autorôles ' + text)
+        except Exception as ex:
+            self.log.warning(f'BlueSky: salon des autorôles pas mis à jour ({ex!r})')
+
+    @commands.Cog.listener()
+    async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent):
+        if payload.message_id in self._role_msgs:
+            await autoroles.react(self.bot, self._role_msgs, payload, True, self.log)
+
+    @commands.Cog.listener()
+    async def on_raw_reaction_remove(self, payload: discord.RawReactionActionEvent):
+        if payload.message_id in self._role_msgs:
+            await autoroles.react(self.bot, self._role_msgs, payload, False, self.log)
 
     async def cog_unload(self) -> None:
+        self._roles_task.cancel()
         self.bot.tree.remove_command(self._publish_menu.name, type=self._publish_menu.type)
         self.bot.tree.remove_command(self._choose_menu.name, type=self._choose_menu.type)
         self.stats_loop.cancel()
@@ -508,24 +565,29 @@ class BlueSky(Plugin[BlueSkyEventListener]):
         await self.bot.wait_until_ready()
         self.scan_voice()
 
-    # ---------- Discord → site : temps en vocal (total par jour, aucun nom gardé) ----------
+    # ---------- Discord → site : temps où au moins un vocal est occupé (par jour, aucun nom gardé) ----------
+    # Une voc de 5 h = 5 h, qu'il y ait 1 ou 100 personnes ; 3 vocs en même temps pendant 2 h = 2 h (choix de Thibaud du 27/11)
     @staticmethod
     def in_voice(state: discord.VoiceState) -> bool:
         """Compté : dans un salon vocal autre que l'AFK, casque non coupé."""
         return bool(state.channel) and state.channel != state.channel.guild.afk_channel \
             and not (state.self_deaf or state.deaf)
 
+    def voice_active(self, guild: discord.Guild) -> bool:
+        """Au moins un salon vocal occupé par un membre compté (pas un bot, hors AFK, casque non coupé)."""
+        return any(not m.bot and m.voice and self.in_voice(m.voice)
+                   for channel in [*guild.voice_channels, *guild.stage_channels] for m in channel.members)
+
     def scan_voice(self) -> None:
-        """Au démarrage : ceux qui sont déjà en vocal."""
+        """Au démarrage et à chaque relevé : un vocal déjà occupé commence à compter."""
         if not self.cfg()['voice_stats'] or not self.bot.guilds:
             return
         now = datetime.now(timezone.utc)
         guild = self.bot.guilds[0]
         for channel in [*guild.voice_channels, *guild.stage_channels]:
             self.track_channel(channel, now)
-            for m in channel.members:
-                if not m.bot and m.voice and self.in_voice(m.voice):
-                    self._voice.setdefault(m.id, now)
+        if self._voice is None and self.voice_active(guild):
+            self._voice = now
 
     @staticmethod
     def voice_members(channel) -> list[discord.Member]:
@@ -563,28 +625,26 @@ class BlueSky(Plugin[BlueSkyEventListener]):
             self.track_channel(before.channel, now)
             self.track_channel(after.channel, now)
             self.push_soon(int(self.cfg()['voice_delay']))
-        was_in, is_in = self.in_voice(before), self.in_voice(after)
-        if was_in and not is_in:
-            await self.flush_voice(member.id)
-        elif is_in and not was_in:
-            self._voice[member.id] = datetime.now(timezone.utc)
+        if self.voice_active(member.guild):
+            self._voice = self._voice or datetime.now(timezone.utc)
+        elif self._voice:
+            await self.flush_voice()  # dernier vocal vidé
 
-    async def flush_voice(self, leaving: int | None = None) -> None:
-        """Ajoute en base le temps passé depuis le dernier relevé, coupé par jour (heure de Paris).
-        leaving = membre qui quitte le vocal ; sinon tous ceux en vocal (relevé périodique)."""
+    async def flush_voice(self) -> None:
+        """Ajoute en base le temps où au moins un vocal était occupé depuis le dernier relevé, coupé par jour (heure de Paris)."""
         now = datetime.now(timezone.utc)
+        start, self._voice = self._voice, None
         per_day: dict[date, float] = {}
-        for uid in ([leaving] if leaving is not None else list(self._voice)):
-            start = self._voice.pop(uid, None)
-            if start is None:
-                continue
-            if leaving is None:
-                self._voice[uid] = now
+        if start:
             t, end = start.astimezone(PARIS), now.astimezone(PARIS)
             while t < end:
                 cut = min(end, datetime.combine(t.date() + timedelta(days=1), dtime(0), PARIS))
                 per_day[t.date()] = per_day.get(t.date(), 0) + (cut - t).total_seconds()
                 t = cut
+        # vocal encore occupé (vu dans le cache Discord) → recompté à partir d'ici ; vidé sans qu'on le sache
+        # (coupure Discord + nouvelle session, 63 h le 23/11) → compté jusqu'ici puis arrêté
+        # shortcut: pendant la coupure le cache est figé, un départ y reste compté jusqu'à la reconnexion ; mettre en pause sur on_disconnect si les coupures s'allongent
+        self.scan_voice()
         if not per_day:
             return
         async with self.apool.connection() as conn:
@@ -642,7 +702,7 @@ class BlueSky(Plugin[BlueSkyEventListener]):
                 'days': [{'date': d.isoformat(), 'value': per_day.get(d, 0)} for d in days],
                 'online24h': [{'hour': h, 'value': per_hour.get(h, 0)} for h in range(24)],
                 'newMembers30d': sum(1 for m in guild.members if m.joined_at and m.joined_at > now - timedelta(days=30)),
-                # minutes passées en vocal par jour, tous membres confondus, mêmes jours que « days »
+                # minutes par jour où au moins un vocal était occupé (24 h au plus), mêmes jours que « days »
                 # (simple liste de nombres : le relais limite le tout à 9 ko)
                 # dès que le comptage est actif (même à 0) : le site affiche les vraies valeurs, pas la démo
                 'voiceSince': (min(voice) if voice else today).isoformat() if self.cfg()['voice_stats'] else None,

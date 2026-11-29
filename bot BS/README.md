@@ -111,7 +111,13 @@ Le plugin lit `Scores.lua` et les positions des joueurs sur chaque serveur DCS, 
 - Discord : `/pilote`, `/classement`, `/enligne`, `/annonce` et `/supprimer_pilote` (RGPD, tous les pseudos de l'UCID) (DCS Admin) ; salon fil (promotions seulement) si `feed_channel` est rempli.
 - Missions : clic droit sur le briefing dans #missions-dcs → Applications → **Publier sur le site** → choisir l'événement Discord.
   Le bot poste un sondage d'inscription dans #inscriptions ; le site affiche les inscrits et une page `mission.html`.
-- Temps passé en vocal (total par jour, sans nom) → graphique de la page Discord du site.
+- **Autorôles par réaction** (25/11/2026, `autoroles.py`) : dans le salon `autoroles.channel` (#roles), un message
+  d'accueil puis une carte par groupe (simulateurs, hélicos, avions, passions, âge, genre), un emoji par rôle
+  (hélicos 1️⃣…4️⃣, avions 🇦…🇲 ; mêmes emojis possibles sur deux cartes, le bot retrouve le rôle par message) : réagir donne
+  le rôle, retirer sa réaction le rend (âge et genre : un seul à la fois, l'ancienne réaction part). Messages du bot dans ce
+  salon refaits au démarrage (le salon ne doit contenir que les siens). Jamais distribué : rôle de modération, géré par un bot,
+  ou au-dessus du rôle du bot (signalé au salon d'audit). Bilan dans le journal : `BlueSky: autorôles #roles : …`.
+- Temps par jour où au moins un salon vocal est occupé (une voc de 5 h = 5 h, quel que soit le nombre de personnes ; sans nom) → graphique de la page Discord du site.
 - Commandes inutiles des autres plugins **masquées** (`hide_commands`, `hide_chat_commands`) : il reste la modération
   (`/player`, `/watch`, `/link`, `/find`, `/info`, `/linkme`, `/dcs ban|unban|bans`) et `/serverstats`, `/serverload`.
   `creditsystem` et `cloud` ne sont plus chargés.
