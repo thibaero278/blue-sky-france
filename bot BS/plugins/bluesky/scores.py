@@ -161,9 +161,11 @@ def _owners(rows: list[tuple[str, str, str]]) -> tuple[dict[str, set[str]], dict
     return ucids, current
 
 
-def shared_names(rows: list[tuple[str, str, str]]) -> dict[str, set[str]]:
-    """Pseudos portés par plusieurs comptes DCS : leurs stats se mélangent (usurpation possible), à signaler."""
-    return {n: u for n, u in _owners(rows)[0].items() if len(u) > 1}
+def shared_names(rows: list[tuple[str, str, str]], known: dict | None = None) -> dict[str, set[str]]:
+    """Pseudos portés par plusieurs comptes DCS : leurs stats se mélangent (usurpation possible), à signaler.
+    known = {pseudo: [UCID]} (known_accounts de bluesky.yaml) : comptes vérifiés par le staff, signalé si un autre apparaît."""
+    known = known or {}
+    return {n: u for n, u in _owners(rows)[0].items() if len(u) > 1 and not u <= {str(x) for x in known.get(n) or ()}}
 
 
 def aliases(rows: list[tuple[str, str, str]]) -> dict[str, str]:

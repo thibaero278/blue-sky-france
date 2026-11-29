@@ -21,6 +21,11 @@ DEFAULT:
   # aliases:
   #   'Branch 1-1 | Weefe': 'Branch | BlueSky 1-2'
   aliases: {}
+  # Pseudo porté par plusieurs comptes DCS, vérifié par le staff (compte revendu, nouveau compte) : « pseudo: [UCID, ...] ».
+  # Plus d'alerte « usurpation possible » pour ces comptes ; elle revient si un autre compte prend ce pseudo.
+  # known_accounts:
+  #   'Pilote': ['<UCID ancien compte>', '<UCID nouveau compte>']
+  known_accounts: {}
   # Missions et inscriptions : clic droit sur le briefing > Applications > Publier sur le site
   mission_channel: 1419768783282896987   # salon des briefings (#missions-dcs) ; -1 = n'importe quel salon
   signup_channel: 1562459201618452540    # salon où le bot poste le sondage d'inscription

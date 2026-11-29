@@ -45,7 +45,9 @@ Vérification : `powershell -ExecutionPolicy Bypass -File tools\Test-BlueSkyEnvi
 - Scores : total par pilote dans `bluesky_scores`, dernier `Scores.lua` lu par **machine/instance** dans `bluesky_scores_base`
   (`MSI/DCS`, `DESKTOP-G4AMVIN/DCS_Weefe` : renommer un serveur ne change rien). Pseudo changé sans UCID commun :
   l'ajouter dans `aliases` de `config/plugins/bluesky.yaml` (« ancien: actuel »), puis `docker compose restart bot`
-  (voir PASSATION du 11/11 nuit).
+  (voir PASSATION du 11/11 nuit). Alerte « pseudo utilisé par N comptes DCS » pour un cas vérifié (compte revendu,
+  nouveau compte) : mettre les UCID cités par l'alerte dans `known_accounts` du même fichier (« pseudo: [UCID, UCID] »),
+  puis relancer ; un autre compte qui prend ce pseudo refait l'alerte.
 
 ### Sauvegarde de la base (depuis le 30/10/2026)
 

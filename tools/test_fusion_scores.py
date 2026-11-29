@@ -31,6 +31,9 @@ rows = [('X', 'Pirate', 'Vieux Pilote'),       # X a pris une fois le pseudo d'u
         ('T', 'Breakdown | BlueSky 1-1', None), ('Y', 'Breakdown | BlueSky 1-1', None)]  # usurpateur sous le pseudo de Thibaud
 assert sc.resolve(sc.aliases(rows)) == {'Vieux Pilote': 'Pirate'}   # alias trouvé : commands.py le signale sans fusionner
 assert sc.shared_names(rows) == {'Breakdown | BlueSky 1-1': {'T', 'Y'}}   # pseudo à deux comptes : signalé au staff
+assert sc.shared_names(rows, {'Breakdown | BlueSky 1-1': ['T', 'Y']}) == {}   # comptes vérifiés (known_accounts) : plus signalé
+assert sc.shared_names(rows + [('Z', 'Breakdown | BlueSky 1-1', None)], {'Breakdown | BlueSky 1-1': ['T', 'Y']}) \
+    == {'Breakdown | BlueSky 1-1': {'T', 'Y', 'Z'}}   # un 3e compte prend le pseudo : de nouveau signalé
 
 # 1. Consolidation : ancien + nouveau pseudo rangés à part → additionnés UNE fois, ancien effacé
 total = {'Branch 1-1 | Weefe': P(524, 80), 'Branch | BlueSky 1-2': P(10, 2), 'DEX WAVE OFF 1-1': P(364, 110)}

@@ -49,6 +49,9 @@ DEFAULTS = {
     # Un changement de pseudo vu par l'UCID est seulement signalé au staff (prendre une fois le pseudo d'un autre
     # suffisait à voler ses stats, 20/11) : l'ajouter ici s'il est légitime. Jamais d'alias d'un seul mot (« Branch »).
     'aliases': {},
+    # Pseudo porté par plusieurs comptes DCS, vérifié par le staff : « pseudo: [UCID, UCID] ». Plus d'alerte
+    # « usurpation possible » pour ces comptes ; elle revient si un compte qui n'est pas dans la liste prend ce pseudo.
+    'known_accounts': {},
     # Rôles Discord affichés dans « L'équipe » du site (noms ou IDs, du plus haut au plus bas).
     # Vide = automatique : rôles affichés à part dans la liste des membres, avec droits de modération.
     'staff_roles': [],
@@ -172,11 +175,12 @@ class BlueSky(Plugin[BlueSkyEventListener]):
             rows = await cursor.fetchall()
         self._alias = sc.resolve({str(k): str(v) for k, v in (self.cfg().get('aliases') or {}).items()})
         self._ucid_alias = sc.resolve(sc.aliases(rows))
-        for name, owners in sc.shared_names(rows).items():
+        for name, owners in sc.shared_names(rows, self.cfg().get('known_accounts')).items():
             if name in self._total and (name, len(owners)) not in self._reported:
                 self._reported.add((name, len(owners)))
                 await self.report(f'⚠️ Le pseudo « {name} » est utilisé par {len(owners)} comptes DCS : leurs stats se '
-                                  f'mélangent sur sa fiche (usurpation possible). Vérifier avec /info ou /find.')
+                                  f'mélangent sur sa fiche (usurpation possible). Vérifier avec /info ou /find. Si c\'est '
+                                  f'réglé : known_accounts de bluesky.yaml, comptes {", ".join(sorted(owners))}.')
 
     async def report(self, message: str) -> None:
         """Alerte pour le staff : journal du bot et salon d'audit de DCSServerBot (channels: audit de bot.yaml)."""
