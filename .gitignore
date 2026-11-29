@@ -33,3 +33,6 @@ mission/Scores.lua.tmp
 
 # outil de design (captures de contrôle)
 .taste-skill/
+
+# Hooks Claude Code locaux a ce PC
+.claude/settings.local.json
