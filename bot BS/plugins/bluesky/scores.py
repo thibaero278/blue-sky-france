@@ -62,6 +62,34 @@ def find_pilot(scores: dict[str, dict], name: str) -> tuple[str, dict] | None:
     return None
 
 
+def guests(box, now_ms: float, max_age_s: float = 900) -> dict[str, dict]:
+    """Boîte des serveurs invités relevée au relais ({nom: {at, mission, online, scores}}) → entrées valides.
+    Le relais filtre déjà ; on refiltre ici (donnée venue d'un tiers). online vidé si le dernier dépôt est trop vieux
+    (serveur planté : le hook ne dit plus rien)."""
+    out = {}
+    for name, g in (box.items() if isinstance(box, dict) else []):
+        if not isinstance(name, str) or not 0 < len(name) <= 40 or not isinstance(g, dict) \
+                or not isinstance(g.get('scores'), str) or len(g['scores']) > 90000:
+            continue
+        at = g.get('at')
+        fresh = isinstance(at, (int, float)) and now_ms - at < max_age_s * 1000
+        online = [n[:40] for n in g.get('online') or [] if isinstance(n, str)][:64] if fresh else []
+        out[name] = {'scores': g['scores'].encode('utf-8'), 'mission': str(g.get('mission') or '')[:100], 'online': online}
+    return out
+
+
+def clean_guest(scores: dict[str, dict]) -> dict[str, dict]:
+    """Scores.lua d'un serveur invité : pas d'anti-triche (choix du 02/12), seulement de quoi ne rien casser
+    (base, feuille, site) : 500 pilotes, 60 champs par pilote, nombres bornés, textes courts."""
+    out = {}
+    for name, p in list(scores.items())[:500]:
+        if not name or len(name) > 60:
+            continue
+        out[name] = {k: v for k, v in list(p.items())[:60]
+                     if len(k) <= 40 and (abs(v) <= 1e9 if isinstance(v, (int, float)) else len(v) <= 60)}
+    return out
+
+
 MAX_FIELDS = {'maxFlightTime', 'maxRefuel', 'maxKillsFlight', 'maxKillsFlightAA', 'maxKillsFlightAS', 'maxKillDistance', 'maxKillDistanceAS', 'maxAltitude', 'maxSpeed'}  # record, pas un compteur : on garde le plus grand
 MIN_FIELDS = {'minKillDistance', 'minKillDistanceAS'}  # record où l'on garde le plus petit ; 0 = pas encore de record
 RECORD_FIELDS = MAX_FIELDS | MIN_FIELDS

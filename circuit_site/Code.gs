@@ -1,5 +1,5 @@
 // BLUE SKY - Apps Script (a coller dans Extensions > Apps Script de la feuille "BS Stats")
-// Relais entre le serveur (bot Discord plugin bluesky, ou hook BS_site.lua) et le site :
+// Relais entre le serveur (bot Discord plugin bluesky, ou hook BS_site.lua ; serveurs invités : BS_invite.lua) et le site :
 // recoit stats / positions live / activite Discord / changelog, sert le JSON au site.
 // Les lectures du site passent par le cache (CacheService) : le quota « Properties » (50 000 lectures/ecritures
 // par jour en compte gratuit) et la lecture de la feuille ne servent plus qu'en secours.
@@ -57,7 +57,18 @@ function doPost(e) {
   try { d = JSON.parse(e.postData.contents); } catch (err) { return text_('bad json'); }
   // Seul envoi sans token : le formulaire public « Mes données » du site
   if (d.type === 'suppression') return suppression_(d);
+  if (d.type === 'invite') return invite_(d);   // jeton invité, pas le TOKEN
   if (!d.token || d.token !== token_()) return text_('forbidden');
+
+  // R2D2 relève la boîte des serveurs invités (seulement ceux encore dans INVITES)
+  if (d.type === 'invites') {
+    const cache = CacheService.getScriptCache(), out = {};
+    new Set(Object.values(invites_())).forEach(n => {
+      const v = cache.get('INVITE_' + n);
+      if (v) out[n] = JSON.parse(v);
+    });
+    return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+  }
 
   if (d.type === 'scores' || d.type === 'stats') {
     const sh = sheet_('Pilotes', HEADERS);
@@ -241,6 +252,36 @@ function suppression_(d) {
       'Pseudo en jeu : ' + pseudo + '\nPseudo Discord : ' + discord + '\nMessage : ' + message +
       '\n\nA traiter sous un mois (voir CONFORMITE.md, procedure de suppression).');
   } catch (err) { /* la demande reste dans la feuille */ }
+  return text_('ok');
+}
+
+// Serveurs invités (02/12) : propriété INVITES = {"<jeton invité>": "<nom du serveur>"}. Un jeton invité ne peut que
+// déposer le Scores.lua et les joueurs en ligne de SON serveur (hook BS_invite.lua) ; R2D2 les relève et les fusionne.
+// Retirer un invité : enlever sa ligne d'INVITES (pris en compte sous 10 min, durée du cache).
+function invites_() {
+  const cache = CacheService.getScriptCache();
+  let s = cache.get('INVITES');
+  if (s === null) {
+    s = PropertiesService.getScriptProperties().getProperty('INVITES') || '{}';
+    cache.put('INVITES', s, 600);
+  }
+  // une liste (["jeton"]) ferait du jeton « 0 » un invité : seul un objet {jeton: nom} est accepté
+  try { const o = JSON.parse(s); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (err) { return {}; }
+}
+
+function invite_(d) {
+  const all = invites_();
+  // hasOwnProperty : un jeton « __proto__ » ou « constructor » ne doit pas passer
+  const name = typeof d.token === 'string' && Object.prototype.hasOwnProperty.call(all, d.token) ? String(all[d.token]) : '';
+  if (!/^[\p{L}\p{N} _.'-]{1,40}$/u.test(name)) return text_('forbidden');
+  if (typeof d.scores !== 'string' || d.scores.length > 90000) return text_('bad scores');
+  const cache = CacheService.getScriptCache(), n = Number(cache.get('INVITE_N_' + name) || 0);
+  if (n >= 20) return text_('busy');   // 20 dépôts par 10 min au plus (le hook en fait 1 à 2 par 5 min)
+  cache.put('INVITE_N_' + name, String(n + 1), 600);
+  const online = (Array.isArray(d.online) ? d.online : []).filter(x => typeof x === 'string').slice(0, 64).map(x => x.slice(0, 40));
+  try {
+    cache.put('INVITE_' + name, JSON.stringify({ at: Date.now(), mission: String(d.mission || '').slice(0, 100), online, scores: d.scores }), CACHE_S);
+  } catch (err) { return text_('trop gros'); }
   return text_('ok');
 }
 

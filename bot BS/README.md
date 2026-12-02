@@ -104,6 +104,9 @@ Le plugin lit `Scores.lua` et les positions des joueurs sur chaque serveur DCS, 
   (journal + salon d'audit de DCSServerBot) : prendre une fois le pseudo d'un autre suffisait à voler ses stats. Un pseudo
   porté par plusieurs comptes DCS est signalé aussi (usurpation). L'hôte est ajouté à `players` par le plugin (DCSServerBot
   l'ignore). La table `bluesky_scores` reste par pseudo.
+- **Serveurs invités** (02/12/2026) : un serveur hors cluster dépose son `Scores.lua` au relais avec un jeton invité
+  (`circuit_site/BS_invite.lua`) ; `check_guests` le relève chaque minute et le fusionne (base `invite/<nom>`).
+  Voir `site\circuit_site\INSTALLATION.md` § 1 bis.
 - **Mode Blue Sky** (03/11/2026) : activé au sol dans le menu F10 de la mission, il ajoute le temps du vol à `bsFlightTime`
   (heures Blue Sky : site, `/pilote`, `/classement`) et donne l'icône F-18 Blue Sky sur la carte (`bs` dans `lua/mission.lua`).
 - **Multi-équipage** (04/11/2026) : `lua/commands.lua` envoie à la mission les places 2+ de chaque avion (`bsSetCrew`) ;

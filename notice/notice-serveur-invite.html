@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Notice · Serveur invité Blue Sky</title>
+<style>
+@page { size: A4; margin: 16mm 15mm; }
+body { font-family: "Segoe UI", Arial, sans-serif; color: #13213a; font-size: 10.5pt; line-height: 1.45; margin: 0; }
+h1 { font-size: 22pt; margin: 0 0 2px; letter-spacing: -.01em; }
+.sub { color: #4a556b; margin: 0 0 14px; }
+h2 { font-size: 13pt; margin: 18px 0 6px; display: flex; align-items: center; gap: 10px; break-after: avoid; }
+h2 .n { flex: none; width: 26px; height: 26px; border-radius: 8px; background: #2a5ca8; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12pt; }
+.step { break-inside: avoid; }
+ul, ol { margin: 4px 0 6px; padding-left: 20px; } li { margin: 2px 0; }
+.box { border-radius: 10px; padding: 9px 12px; margin: 8px 0; break-inside: avoid; }
+.info { background: #e6edf7; } .warn { background: #fdf0e1; border-left: 4px solid #e08a1e; }
+code, .k { font-family: Consolas, monospace; background: #eef1f6; padding: 1px 5px; border-radius: 4px; font-size: 9.5pt; }
+pre { font-family: Consolas, monospace; background: #13213a; color: #e6ecf5; padding: 10px 12px; border-radius: 8px; font-size: 9.5pt; margin: 6px 0; }
+.flow { display: flex; gap: 6px; align-items: stretch; margin: 6px 0 4px; font-size: 9pt; }
+.flow div { flex: 1; background: #e6edf7; border-radius: 8px; padding: 7px 8px; text-align: center; }
+.flow b { display: block; color: #2a5ca8; font-size: 9.5pt; }
+.flow span.arrow { flex: none; align-self: center; color: #2a5ca8; font-weight: 700; }
+table { border-collapse: collapse; width: 100%; font-size: 9.5pt; margin: 6px 0; }
+td, th { border-bottom: 1px solid #d8dde6; padding: 5px 6px; text-align: left; vertical-align: top; }
+th { background: #f3f5f9; }
+.foot { margin-top: 18px; color: #8a91a3; font-size: 8.5pt; }
+</style></head><body>
+
+<h1>Brancher ton serveur DCS au site Blue Sky</h1>
+<p class="sub">Notice pour un serveur invité · tu lances la mission Blue Sky chez toi, tes scores comptent sur le site</p>
+
+<div class="flow">
+  <div><b>1. Mission</b>Blue Sky, sur ton serveur</div><span class="arrow">→</span>
+  <div><b>2. Scores.lua</b>écrit par la mission</div><span class="arrow">→</span>
+  <div><b>3. BS_invite.lua</b>l'envoie toutes les 1 à 5 min</div><span class="arrow">→</span>
+  <div><b>4. Site Blue Sky</b>classement + « en ligne »</div>
+</div>
+
+<div class="box info"><b>Ce qui part de chez toi, et rien d'autre :</b> le fichier <span class="k">Scores.lua</span> de la mission,
+les pseudos des joueurs connectés et le nom de la mission. Pas d'accès au serveur Blue Sky, à son Discord ni à sa base,
+pas de positions (pas de carte live). Tu n'installes ni bot ni logiciel : un seul fichier.</div>
+
+<div class="step">
+<h2><span class="n">1</span>Laisser la mission écrire ses scores</h2>
+<p>La mission enregistre les scores dans <span class="k">Scores.lua</span>. DCS bloque l'écriture de fichiers par défaut :</p>
+<ol>
+  <li>Ferme DCS. Ouvre <span class="k">C:\Program Files\Eagle Dynamics\DCS World\Scripts\MissionScripting.lua</span> avec le Bloc-notes <b>en administrateur</b>.</li>
+  <li>Mets <span class="k">--</span> devant ces deux lignes :
+<pre>--sanitizeModule('io')
+--sanitizeModule('lfs')</pre></li>
+  <li>Enregistre. <b>À refaire après chaque mise à jour de DCS</b> (elle remet le fichier d'origine).</li>
+</ol>
+<div class="box warn"><b>Attention :</b> ça permet aux missions d'écrire des fichiers sur ton PC. Ne lance que des missions de confiance.</div>
+</div>
+
+<div class="step">
+<h2><span class="n">2</span>Poser le fichier d'envoi</h2>
+<ol>
+  <li>Thibaud t'envoie <span class="k">BS_invite.lua</span>, <b>déjà rempli</b> (adresse du relais et ton jeton invité).</li>
+  <li>Copie-le dans <span class="k">Saved Games\DCS…\Scripts\Hooks\</span> du serveur (le dossier Saved Games de l'instance qui lance la mission ; crée <span class="k">Hooks</span> s'il n'existe pas).</li>
+  <li>Relance DCS.</li>
+</ol>
+</div>
+
+<div class="step">
+<h2><span class="n">3</span>Vérifier</h2>
+<p>Dans <span class="k">Saved Games\DCS…\Logs\dcs.log</span> :</p>
+<table>
+<tr><th>Tu vois</th><th>Ça veut dire</th></tr>
+<tr><td><span class="k">BS_INVITE … BS_invite.lua charge</span></td><td>le fichier est bien placé (au lancement de DCS)</td></tr>
+<tr><td><span class="k">BS_INVITE … envoye (N en ligne, Scores.lua … octets)</span></td><td>envoi fait (environ 1 min après le lancement de la mission)</td></tr>
+<tr><td>rien après « charge »</td><td>pas de mission lancée, ou <span class="k">Scores.lua</span> pas encore écrit (étape 1)</td></tr>
+</table>
+<p>Sur le site, tes pilotes apparaissent au classement en quelques minutes. Quand aucun serveur Blue Sky n'a de joueurs,
+la pastille « en ligne » affiche <b>ton serveur (invité)</b>.</p>
+</div>
+
+<div class="step">
+<h2><span class="n">4</span>Les règles</h2>
+<ul>
+  <li><b>Ne partage jamais ton jeton</b> (ni le fichier rempli). Avec lui, quelqu'un pourrait envoyer des scores à ton nom.</li>
+  <li><b>Ne modifie pas <span class="k">Scores.lua</span> à la main</b>, ne le remplace pas par une copie : les points sont publics et comparés entre serveurs.</li>
+  <li>Thibaud peut couper ton jeton à tout moment ; tes envois sont alors refusés (rien ne casse chez toi).</li>
+  <li>Un joueur veut faire effacer ses stats : préviens Thibaud, il t'enverra l'outil pour nettoyer ton <span class="k">Scores.lua</span>.</li>
+  <li>Arrêter : supprime <span class="k">BS_invite.lua</span> du dossier Hooks.</li>
+</ul>
+</div>
+
+<p class="foot">Blue Sky France · notice serveur invité · 02/12/2026</p>
+
+</body></html>

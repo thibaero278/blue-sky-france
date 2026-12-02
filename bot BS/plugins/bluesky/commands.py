@@ -153,6 +153,9 @@ class BlueSky(Plugin[BlueSkyEventListener]):
         self._role_msgs: dict[int, dict] = {}  # cartes du salon des autorôles : id du message → son groupe
         self._polls: set[int] = set()          # messages des sondages d'inscription (pour réagir aux votes)
         self._push_soon: asyncio.Task | None = None
+        self._guest_warned = False       # boîte des invités illisible déjà signalée
+        self._guest_playing = False      # un serveur invité a des joueurs en ligne
+        self._guest_live_sent = False    # le live du relais montre un serveur invité
         self._publish_menu = app_commands.ContextMenu(name='Publier sur le site', callback=self.publish_mission)
         self.bot.tree.add_command(self._publish_menu)
         self._choose_menu = app_commands.ContextMenu(name='Choisir les participants', callback=self.choose_players)
@@ -320,6 +323,10 @@ class BlueSky(Plugin[BlueSkyEventListener]):
                 await self.check_scores(server)
             except Exception as ex:
                 self.log.exception(ex)
+        try:
+            await self.check_guests()
+        except Exception as ex:
+            self.log.exception(ex)
 
     @stats_loop.before_loop
     async def before_stats(self):
@@ -354,24 +361,79 @@ class BlueSky(Plugin[BlueSkyEventListener]):
         if new is None:
             return
         self._raw[server.name] = raw
-        base = self._base.get(self.base_key(server))
+        await self.merge_scores(self.base_key(server), server.display_name, new)
+        await self.publish_stats(server)
+
+    async def merge_scores(self, key: str, label: str, new: dict[str, dict]) -> None:
+        """Ajoute au total ce que le fichier lu (base « key ») a gagné depuis sa dernière lecture."""
+        base = self._base.get(key)
         old, total = self._total, sc.merge(self._total, base or {}, new, first_read=base is None, alias=self._alias)
-        await self.save_scores(server, new, {n: p for n, p in total.items() if old.get(n) != p})
+        await self.save_scores(key, new, {n: p for n, p in total.items() if old.get(n) != p})
         self._total = total
         # pas de fil au premier chargement ni à l'import d'un nouveau serveur (le maximum ferait de fausses promotions)
         if old and base is not None:
-            await self.post_feed(server, sc.group(old, self._alias), self.all_scores())
-        await self.publish_stats(server)
+            await self.post_feed(label, sc.group(old, self._alias), self.all_scores())
 
-    async def save_scores(self, server: Server, base: dict[str, dict], changed: dict[str, dict]) -> None:
+    async def save_scores(self, key: str, base: dict[str, dict], changed: dict[str, dict]) -> None:
         async with self.apool.connection() as conn:
             async with conn.transaction():
                 await conn.execute('INSERT INTO bluesky_scores_base (server, data) VALUES (%s, %s) '
-                                   'ON CONFLICT (server) DO UPDATE SET data = EXCLUDED.data', (self.base_key(server), Json(base)))
+                                   'ON CONFLICT (server) DO UPDATE SET data = EXCLUDED.data', (key, Json(base)))
                 for name, data in changed.items():
                     await conn.execute('INSERT INTO bluesky_scores (name, data) VALUES (%s, %s) '
                                        'ON CONFLICT (name) DO UPDATE SET data = EXCLUDED.data', (name, Json(data)))
-        self._base[self.base_key(server)] = base
+        self._base[key] = base
+
+    # ---------- serveurs invités (02/12) : boîte aux lettres du relais ----------
+    async def check_guests(self) -> None:
+        """Le hook d'un serveur invité (circuit_site/BS_invite.lua) dépose son Scores.lua et ses joueurs en ligne au
+        relais avec un jeton invité (propriété INVITES de Code.gs) ; on les relève ici et on les fusionne comme un
+        serveur du cluster (base « invite/<nom> »). Un invité n'a aucun accès à R2D2, à la base ni à Discord."""
+        relay = self.cfg()['relay']
+        if not relay.get('url') or not relay.get('token'):
+            return
+        try:
+            async with self._session.post(relay['url'], json={'token': relay['token'], 'type': 'invites'}) as r:
+                box = await r.json(content_type=None)
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as ex:
+            if not self._guest_warned:  # Code.gs d'avant le 02/12 : répond « unknown type », une alerte suffit
+                self._guest_warned = True
+                self.log.warning(f'BlueSky: boîte des serveurs invités illisible ({ex!r})')
+            return
+        self._guest_warned = False
+        guests = sc.guests(box, datetime.now(timezone.utc).timestamp() * 1000)
+        await self._scores_loaded.wait()
+        for name, g in guests.items():
+            key = f'invite/{name}'
+            if self._raw.get(key) == g['scores']:
+                continue
+            new = sc.parse_scores(g['scores'])
+            if new is None:
+                continue
+            async with self._scores_lock:
+                self._raw[key] = g['scores']
+                await self.merge_scores(key, f'{name} (invité)', sc.clean_guest(new))
+            await self.publish('stats', {
+                'source': 'bot', 'updated': datetime.now(timezone.utc).isoformat(), 'server': f'{name} (invité)',
+                'mission': g['mission'], 'map': '', 'online': [{'name': n} for n in g['online']],
+                'pilots': [{'name': n, **p} for n, p in self.all_scores().items()],
+            })
+        await self.guest_live({n: g for n, g in guests.items() if g['online']})
+
+    async def guest_live(self, playing: dict[str, dict]) -> None:
+        """« N en ligne » du site pour un serveur invité, seulement si aucun serveur du cluster n'a de joueurs
+        (le live du relais ne montre qu'un serveur). Pas de carte : l'invité n'envoie pas de positions."""
+        self._guest_playing = bool(playing)
+        busy = any(s.status in (Status.RUNNING, Status.PAUSED) and s.get_active_players() for s in self.all_servers())
+        if busy or not (playing or self._guest_live_sent):
+            return
+        name, g = max(playing.items(), key=lambda x: len(x[1]['online'])) if playing else ('', {'online': [], 'mission': ''})
+        await self.publish('live', {
+            'server': f'{name} (invité)' if name else '', 'time': datetime.now(timezone.utc).isoformat() if name else None,
+            'missionTime': None, 'uptime': None, 'map': '', 'players': [], 'mission': g['mission'],
+            'online': g['online'], 'ai': [], 'weather': None,
+        })
+        self._guest_live_sent = bool(playing)  # dernier envoi vide fait : on ne renvoie plus rien
 
     async def push_scores(self, server: Server) -> None:
         """Envoie le total au script de mission (kneeboard, grades en jeu), qui remplace son Scores.lua."""
@@ -387,7 +449,7 @@ class BlueSky(Plugin[BlueSkyEventListener]):
             self._push_pending[server.name] = (datetime.now(timezone.utc), pid, sent)
             self._push_tried.add(server.name)
             # base sûre tout de suite (survit à un redémarrage du bot) ; la vraie base (= l'envoi) à la confirmation
-            await self.save_scores(server, sc.safe_base(old_base, sent), {})
+            await self.save_scores(self.base_key(server), sc.safe_base(old_base, sent), {})
             parts = sc.chunks(sent)
             for i, part in enumerate(parts, 1):
                 msg = {'command': 'bsSetScores', 'scores': json.dumps(part), 'id': pid, 'part': i, 'parts': len(parts)}
@@ -400,7 +462,7 @@ class BlueSky(Plugin[BlueSkyEventListener]):
         async with self._scores_lock:
             sent = self._push_pending.pop(server.name, None)
             if sent:
-                await self.save_scores(server, copy.deepcopy(sent[2]), {})
+                await self.save_scores(self.base_key(server), copy.deepcopy(sent[2]), {})
 
     async def cancel_push(self, server: Server) -> None:
         """Total jamais confirmé : on garde la base sûre (pas de retour à l'ancienne base, qui recomptait tout
@@ -421,8 +483,8 @@ class BlueSky(Plugin[BlueSkyEventListener]):
             'pilots': pilots,
         })
 
-    async def post_feed(self, server: Server, old: dict, new: dict) -> None:
-        channel = self.bot.get_channel(int(self.cfg(server)['feed_channel']))
+    async def post_feed(self, label: str, old: dict, new: dict) -> None:
+        channel = self.bot.get_channel(int(self.cfg()['feed_channel']))
         if not channel:
             return
         # seulement les promotions : un message par vol ou par mort spammerait le salon
@@ -434,7 +496,7 @@ class BlueSky(Plugin[BlueSkyEventListener]):
                 continue
             embed = discord.Embed(title='🎖️ PROMOTION', color=0xd9b45a,
                                   description=f'**{name}** est promu **{rank}** ({p.get("points", 0)} pts) !')
-            embed.set_footer(text=server.display_name)
+            embed.set_footer(text=label)
             await channel.send(embed=embed)
 
     # ---------- DCS → site : carte live ----------
@@ -471,6 +533,8 @@ class BlueSky(Plugin[BlueSkyEventListener]):
             # serveur vide : un envoi toutes les live_idle_interval s suffit (économise le quota du relais)
             now = datetime.now(timezone.utc)
             if not players and not online:
+                if self._guest_playing:
+                    continue  # un serveur invité a des joueurs : c'est lui que le site affiche (guest_live)
                 last = self._live_idle.get(server.name)
                 if last and (now - last).total_seconds() < int(self.cfg(server)['live_idle_interval']):
                     continue

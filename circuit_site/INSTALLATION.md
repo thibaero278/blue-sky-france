@@ -60,7 +60,24 @@ Mise en route :
 ⚠️ Après chaque modification de `Code.gs`, fais **Déployer → Gérer les déploiements → ✏️ → Version : nouvelle version**,
 sinon l'ancienne version reste en ligne. L'URL ne change pas.
 
-## 2. Sans le bot : hook sur un serveur hors cluster (plus utilisé)
+## 1 bis. Serveur invité (quelqu'un lance la mission chez lui, hors cluster) — depuis le 02/12/2026
+
+Boîte aux lettres : le hook `BS_invite.lua` de l'invité dépose son `Scores.lua` et ses joueurs en ligne au relais
+avec un **jeton invité** ; R2D2 les relève (plugin, `check_guests`) et les fusionne comme un serveur de plus
+(base `invite/<nom>`). L'invité n'a aucun accès à R2D2, à la base, à Discord ni au token du relais. Pas d'anti-triche
+(choix du 02/12) : il peut gonfler des points ; le couper = retirer son jeton.
+
+1. Une fois : coller le nouveau `Code.gs` et **redéployer** (nouvelle version) ; plugin à jour sur R2D2.
+2. Pour chaque invité : `powershell -ExecutionPolicy Bypass -File circuit_site\preparer_invite.ps1 "Nom du serveur"`.
+   Il crée `jeux\dcs\Invites Blue Sky (confidentiel)\<Nom>\` (hook rempli + notice PDF, à envoyer à l'invité seul)
+   et affiche la valeur à mettre dans la propriété de script **`INVITES`** (Apps Script → Paramètres du projet →
+   Propriétés du script ; remplacer toute la valeur). Pas besoin de redéployer pour `INVITES`.
+3. Couper un invité : même commande avec `-Retirer`, puis recoller `INVITES` (effet sous 10 min).
+- Site : ses pilotes au classement ; pastille « en ligne » = « <Nom> (invité) » seulement quand aucun serveur Blue Sky
+  n'a de joueurs ; pas de carte live. Notice de l'invité : `notice\Notice-serveur-invite-Blue-Sky.pdf`.
+- Tests : `tools\test_invites.py` (hook → boîte → fusion).
+
+## 2. Sans le bot : hook sur un serveur hors cluster (plus utilisé ; pour un invité, voir 1 bis)
 1. Copier `BS_site.lua`, avec l'URL et le token remplis, dans
    `C:\Users\<weefe>\Saved Games\DCS.<nom_serveur>\Scripts\Hooks\` (créer `Hooks` s'il n'existe pas).
 2. Redémarrer le serveur DCS. Dans `Logs\dcs.log`, on doit voir `BS_SITE ... BS_site.lua charge`,

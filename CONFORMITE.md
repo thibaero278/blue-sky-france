@@ -62,6 +62,9 @@ atterrissages, vol en cours et trajectoire sur la carte, stockage chez le fondat
    Si la personne rejoue plus tard, elle repart de zéro. Limite : un serveur **jamais lu** par R2D2 (nouveau serveur)
    réimporterait le pilote ; le nettoyer avant avec `python tools/supprimer_pilote.py "…\Scores.lua" "pseudo"`.
    Ancien pseudo sans UCID connu (avant le bot) : le donner aussi à `/supprimer_pilote`.
+   Serveurs invités (depuis le 02/12/2026, `circuit_site/BS_invite.lua`) : R2D2 ne leur renvoie rien, leur `Scores.lua`
+   n'est donc pas nettoyé. Le pilote supprimé y est ignoré tant qu'il n'y rejoue pas ; demander à l'hébergeur de passer
+   `tools/supprimer_pilote.py` sur son fichier. Leurs dépôts transitent par le cache d'Apps Script (6 h au plus).
 4. Retirer le pseudo des alias dans `web/js/config.js` (`pilotAliases`) s'il y est, et de `web/data/stats.json`
    (`tools/supprimer_pilote.py` le fait), pousser le site.
 5. Discord : `/prune user:<membre ou UCID>` (efface le joueur de la base du bot).
