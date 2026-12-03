@@ -87,7 +87,8 @@ Vérification : `powershell -ExecutionPolicy Bypass -File tools\Test-BlueSkyEnvi
 - 2e agent du cluster (serveur « Weefe le GOAT », SRS auto). R2D2 lui est partagé par Tailscale. Voir `GUIDE-WEEFE.md`.
 - **Envoyer un fichier ou une mise à jour à Weefe** : conteneur `partage` (nginx, `r2d2\partage.conf`, port 8099,
   Tailscale seulement, lecture seule). Bouton **FICHIERS / MAJ** du panneau :
-  - `~/bluesky-bot/partage/fichiers/…` → téléchargé dans `Recus de Thibaud\` (dossier du bot) ;
+  - `~/bluesky-bot/partage/fichiers/…` → téléchargé dans `Recus de Thibaud\` (dossier du bot) **une seule fois** : la liste
+    `Recus de Thibaud\.deja-recus.json` (depuis le 03/12) évite de le retélécharger si Weefe l'a déplacé ou effacé ; une nouvelle version (plus récente) arrive quand même ;
   - `~/bluesky-bot/partage/maj/<chemin dans le dossier du bot>` → copié par-dessus, ancienne version en `.bak`.
   - Déposer avec `scp` **sans** `-p` (le panneau ne reprend un fichier que s'il est plus récent ou de taille différente).
   - Ce qui est dans `maj/` s'applique aussi au MSI si on clique le bouton ici.
