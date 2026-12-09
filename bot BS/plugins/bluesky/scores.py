@@ -131,6 +131,8 @@ def merge(total: dict[str, dict], base: dict[str, dict], new: dict[str, dict], f
             if k == 'rang' or k.endswith('At') or k[:-2] in RECORD_FIELDS and k.endswith('Ac'):
                 continue  # date et avion d'un record : suivent le record ci-dessous
             if not isinstance(v, (int, float)):
+                if k in RECORD_FIELDS:
+                    continue  # record en texte (serveur invité) : passerait à côté des filtres, dont Mach 3
                 if b is None or b.get(k) != v or k not in t:
                     t[k] = v  # niveau choisi en F10 : la dernière modification gagne
             elif k in RECORD_FIELDS:

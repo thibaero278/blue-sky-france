@@ -166,4 +166,6 @@ for first in (False, True):
     assert t['BB']['maxSpeed'] == 500 and 'maxSpeedAc' not in t['BB'], t
 t = sc.merge({'BB': {'maxSpeed': 500}}, {'BB': {'maxSpeed': 500}}, {'BB': {'maxSpeed': 880}}, False, {})
 assert t['BB']['maxSpeed'] == 880  # Mach 2,98 : compté
+t = sc.merge({'BB': {'maxSpeed': 500}}, {'BB': {'maxSpeed': 500}}, {'BB': {'maxSpeed': '9999'}}, False, {})
+assert t['BB']['maxSpeed'] == 500  # record en texte (serveur invité) : ignoré
 print("plafond Mach 3 : OK")
