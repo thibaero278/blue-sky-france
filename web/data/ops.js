@@ -27,14 +27,20 @@
       { code: 'Strike', name: 'Frappe planifiée', desc: 'Un objectif, une heure, et le package qui va avec.', photo: PHOTOS.plateformes },
       { code: 'Interception', name: 'Interception', desc: 'Décoller vite, rejoindre la piste radar et identifier avant de tirer.', photo: PHOTOS.hud }
     ],
-    // Dernière opération affichée sur la page.
-    // duration vide = case masquée.
+    // Dernière opération affichée sur la page. cover hors de PHOTOS : elle ne passe pas dans l'anneau (photo de jour possible).
+    // duration vide = case masquée. summary : une ligne vide (deux sauts de ligne) = nouveau paragraphe.
     last: {
-      code: 'Chemical Silent', phase: '', date: '2026-11-12', map: 'Syrie', pilots: 3, duration: '', result: 'Succès',
-      cover: PHOTOS.f117, tiktok: '',
-      summary: "De nuit, trois Hornets du Truman font taire les trois sites SAM qui protègent le dépôt d'armes chimiques de Palmyre. "
-        + "Les deux F-117 passent par la brèche et détruisent les quatre hangars. Un Hornet, en panne, se déroute sur Beyrouth ; "
-        + "les deux autres appontent de nuit sur le Truman. Aucune perte."
+      code: 'Oil on the Fire', phase: '', date: '2026-12-08', map: 'Caucase', pilots: 3, duration: '', result: 'Succès',
+      cover: { src: 'assets/ops/hornet-mer-oil-on-the-fire.jpg', alt: 'Hornet Blue Sky armé de HARM et de GBU-10, en vol au ras de la mer' },
+      tiktok: '',
+      summary: "Unité engagée : une patrouille de trois F/A-18C Hornet, embarquée sur le CVN-75 Truman. Breakdown leader, avec Weefe et Blackbird en ailiers.\n\n"
+        + "Mission : neutraliser le champ pétrolier de Chatski, soit quatre plateformes sous la protection de quatre systèmes SA-8.\n\n"
+        + "Exécution : la patrouille a été catapultée à 21 h 00. Elle a fait le transit vers l'objectif à très basse altitude au-dessus de la mer, "
+        + "puis un pop-up sur la zone. Les SA-8 ont été traités en priorité au HARM. Une fois la défense sol-air neutralisée, la patrouille a reçu "
+        + "le feu vert pour les frappes GBU-10 sur les plateformes. Un MiG-29 ennemi est entré dans la zone pendant l'opération : il a été intercepté et abattu.\n\n"
+        + "Résultat : l'ensemble des munitions tirées a atteint sa cible. Toutes les menaces sur zone ont été neutralisées et les plateformes pétrolières "
+        + "sont hors service. Les trois appareils sont rentrés sur le Truman et ont apponté en procédure Case I, sans perte.\n\n"
+        + "Mission accomplie."
     },
     // Les deux versions de la livrée. photo vide = « photo à venir » ; ex. photo: 'assets/ops/livree-visibility.jpg'
     livery: {

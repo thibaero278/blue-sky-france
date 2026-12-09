@@ -143,6 +143,7 @@ body[data-page="ops"] ::selection { background: var(--accent); color: var(--acce
 .debrief h2 { font-size: clamp(36px, 4vw, 60px); }
 .debrief .op { font: 800 28px/1 var(--f-display); text-transform: uppercase; color: var(--accent); }
 .debrief p { font-size: 17px; line-height: 1.5; }
+#lastText { white-space: pre-line; } /* paragraphes du débrief : ligne vide dans data/ops.js */
 .debrief dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
 .debrief dl div { background: var(--surface); padding: 14px 16px; }
 .debrief dt { font-size: 14px; color: var(--muted); }
