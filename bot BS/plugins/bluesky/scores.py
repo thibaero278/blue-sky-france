@@ -78,6 +78,9 @@ def guests(box, now_ms: float, max_age_s: float = 900) -> dict[str, dict]:
     return out
 
 
+GUEST_TEXT = {'grade', 'rang', 'serie'}  # seuls champs texte d'un Scores.lua (+ avion des records, *Ac) ; un compteur en texte faisait planter la fusion
+
+
 def clean_guest(scores: dict[str, dict]) -> dict[str, dict]:
     """Scores.lua d'un serveur invité : pas d'anti-triche (choix du 02/12), seulement de quoi ne rien casser
     (base, feuille, site) : 500 pilotes, 60 champs par pilote, nombres bornés, textes courts."""
@@ -86,7 +89,8 @@ def clean_guest(scores: dict[str, dict]) -> dict[str, dict]:
         if not name or len(name) > 60:
             continue
         out[name] = {k: v for k, v in list(p.items())[:60]
-                     if len(k) <= 40 and (abs(v) <= 1e9 if isinstance(v, (int, float)) else len(v) <= 60)}
+                     if len(k) <= 40 and (abs(v) <= 1e9 if isinstance(v, (int, float)) else
+                                          isinstance(v, str) and len(v) <= 60 and (k in GUEST_TEXT or k.endswith('Ac')))}
     return out
 
 

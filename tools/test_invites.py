@@ -119,5 +119,10 @@ big['N' * 61] = {'points': 1}
 c = sc.clean_guest(big)
 assert len(c) == 500 and 'N' * 61 not in c, len(c)
 assert 'points' not in c['P0'] and 'grade' not in c['P0'] and c['P0']['flights'] == 3 and len(c['P0']) <= 60, c['P0']
+# 09/12 : compteur en texte, liste ou vide (faisait planter la fusion) : retirés ; vrais textes gardés
+c = sc.clean_guest({'T': {'points': '99999', 'kills': [1], 'flights': None, 'serie': 'or',
+                          'grade': 'Lt', 'maxSpeedAc': 'F-14B', 'flightTime': 7}})
+assert c['T'] == {'serie': 'or', 'grade': 'Lt', 'maxSpeedAc': 'F-14B', 'flightTime': 7}, c['T']
+assert sc.merge({'T': {'points': 10}}, {}, c, False)['T']['points'] == 10
 
 print('test_invites OK')
