@@ -749,8 +749,9 @@ timer.scheduleFunction(CheckAirbornePlayers, nil, timer.getTime() + 5)
 RECORD_SAMPLE_S = 0.5
 RECORD_HOLD_S = 1
 -- 23/11 : Joker a ~4150 km/h pendant plus d'1 s (coupure reseau, 15/11) : au-dela, c'est le reseau, pas l'avion.
--- Plus rapide des avions joueurs : ~Mach 2,5 en altitude (~740 m/s) ; 850 m/s = 3060 km/h
-RECORD_SPEED_MAX = 850
+-- Plus rapide des avions joueurs : ~Mach 2,5 en altitude (~740 m/s)
+-- 09/12 : BlackBird a Mach 7 tenu plus d'1 s (06/12) : au-dela de Mach 3 (meme son que l'affichage), annonce et pas de record
+RECORD_SPEED_MAX = 3 * 295
 
 -- Valeur tenue pendant RECORD_HOLD_S d'après l'historique h (relevés { t, v }), ou nil si trop court
 function HeldValue(h, now, value)
@@ -778,10 +779,15 @@ local function SampleFlights()
                         if f.sampleAt and now - f.sampleAt > RECORD_SAMPLE_S * 2.5 then f.altHist, f.spdHist = nil, nil end
                         f.sampleAt = now
                         f.altHist, f.spdHist = f.altHist or {}, f.spdHist or {}
-                        local heldAlt, heldSpd = HeldValue(f.altHist, now, alt), nil
-                        if speed > RECORD_SPEED_MAX then f.spdHist = {} else heldSpd = HeldValue(f.spdHist, now, speed) end
+                        local heldAlt, heldSpd = HeldValue(f.altHist, now, alt), HeldValue(f.spdHist, now, speed)
                         if heldAlt then f.maxAlt = math.max(f.maxAlt or 0, heldAlt) end
-                        if heldSpd then f.maxSpeed = math.max(f.maxSpeed or 0, heldSpd) end
+                        if heldSpd and heldSpd > RECORD_SPEED_MAX then
+                            if not f.speedBugSaid and c == name then  -- une annonce par vol, pour le pilote (pas l'equipage)
+                                f.speedBugSaid = true
+                                MESSAGE:New(string.format("%s a passe Mach %.1f (%d km/h), mais ce ne sera pas compte : " ..
+                                    "au-dela de Mach 3. Suspicion de bug.", name, heldSpd / 295, math.floor(heldSpd * 3.6)), 15):ToAll()
+                            end
+                        elseif heldSpd then f.maxSpeed = math.max(f.maxSpeed or 0, heldSpd) end
                     end
                 end
             end

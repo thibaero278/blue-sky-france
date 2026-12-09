@@ -93,6 +93,7 @@ def clean_guest(scores: dict[str, dict]) -> dict[str, dict]:
 MAX_FIELDS = {'maxFlightTime', 'maxRefuel', 'maxKillsFlight', 'maxKillsFlightAA', 'maxKillsFlightAS', 'maxKillDistance', 'maxKillDistanceAS', 'maxAltitude', 'maxSpeed'}  # record, pas un compteur : on garde le plus grand
 MIN_FIELDS = {'minKillDistance', 'minKillDistanceAS'}  # record où l'on garde le plus petit ; 0 = pas encore de record
 RECORD_FIELDS = MAX_FIELDS | MIN_FIELDS
+SPEED_MAX = 3 * 295  # m/s, Mach 3 comme le script de mission (RECORD_SPEED_MAX) : au-delà, pas un record
 
 
 def best(k: str, a: float, b: float) -> float:
@@ -133,6 +134,8 @@ def merge(total: dict[str, dict], base: dict[str, dict], new: dict[str, dict], f
                 if b is None or b.get(k) != v or k not in t:
                     t[k] = v  # niveau choisi en F10 : la dernière modification gagne
             elif k in RECORD_FIELDS:
+                if k == 'maxSpeed' and v > SPEED_MAX:
+                    continue  # bug DCS ou vieux script sans plafond (BlackBird à Mach 7 chez Weefe le 06/12)
                 if b is not None and b.get(k) == v:
                     continue  # record déjà lu dans ce fichier : un record effacé sur R2D2 ne revient pas
                 old = t.get(k, 0)

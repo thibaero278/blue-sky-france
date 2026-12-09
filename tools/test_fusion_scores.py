@@ -74,13 +74,13 @@ assert 'Branch 1-1 | Weefe' not in t
 
 # 5. Record bugué effacé sur R2D2 (Mach 4 de Perceval) : ne revient pas tant que le fichier ne change pas
 total = {'Joker | BlueSky 2-1': P(11, 25, maxSpeed=0)}
-base = {'Seigneur-Perceval': P(11, 25, maxSpeed=1183)}
+base = {'Seigneur-Perceval': P(11, 25, maxSpeed=800)}  # valeurs sous Mach 3 depuis le plafond du 09/12
 t = sc.merge(total, base, copy.deepcopy(base), False, ALIAS)
 assert t['Joker | BlueSky 2-1']['maxSpeed'] == 0
-new = {'Seigneur-Perceval': P(11, 26, maxSpeed=1183)}   # nouveau vol, record du fichier inchangé
+new = {'Seigneur-Perceval': P(11, 26, maxSpeed=800)}   # nouveau vol, record du fichier inchangé
 assert sc.merge(total, base, new, False, ALIAS)['Joker | BlueSky 2-1']['maxSpeed'] == 0
-new = {'Seigneur-Perceval': P(11, 26, maxSpeed=1190)}   # vrai nouveau record dans le fichier
-assert sc.merge(total, base, new, False, ALIAS)['Joker | BlueSky 2-1']['maxSpeed'] == 1190
+new = {'Seigneur-Perceval': P(11, 26, maxSpeed=810)}   # vrai nouveau record dans le fichier
+assert sc.merge(total, base, new, False, ALIAS)['Joker | BlueSky 2-1']['maxSpeed'] == 810
 
 # 6. Suppression RGPD : pilote dans la base d'un serveur mais plus dans le total → ignoré s'il ne rejoue pas
 base = {'Tom': P(6)}
@@ -158,3 +158,12 @@ assert t['Dex']['maxSpeed'] == 600 and t['Dex']['maxSpeedAc'] == 'MiG-29A'
 g = sc.group({'Dex': {'maxSpeed': 600, 'maxSpeedAc': 'MiG-29A'}, 'Dex 2': {'maxSpeed': 700, 'maxSpeedAc': 'F-14B'}}, {'Dex 2': 'Dex'})
 assert g['Dex']['maxSpeed'] == 700 and g['Dex']['maxSpeedAc'] == 'F-14B'
 print("avion du record : OK")
+
+# 09/12 : vitesse au-delà de Mach 3 (BlackBird 2111 m/s, vieux script chez Weefe) : jamais un record, même à la 1re lecture
+for first in (False, True):
+    t = sc.merge({'BB': {'maxSpeed': 500}}, {} if first else {'BB': {'maxSpeed': 500}},
+                 {'BB': {'maxSpeed': 2111, 'maxSpeedAc': 'FA-18C_hornet'}}, first, {})
+    assert t['BB']['maxSpeed'] == 500 and 'maxSpeedAc' not in t['BB'], t
+t = sc.merge({'BB': {'maxSpeed': 500}}, {'BB': {'maxSpeed': 500}}, {'BB': {'maxSpeed': 880}}, False, {})
+assert t['BB']['maxSpeed'] == 880  # Mach 2,98 : compté
+print("plafond Mach 3 : OK")
