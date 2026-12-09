@@ -18,7 +18,8 @@ window.BS_CONFIG = {
     'Lixx': ['Napster 1-1 | Lixx', 'Napster1-1 | Lixx'],
     'WaveOff': ['WAVE OFF 1-1 l DEX', 'DEX WAVE OFF 1-1', 'WaveOff | BlueSky 1-4'],
     'Joker': ['Seigneur-Perceval', 'Joker | BlueSky 2-1'],
-    'Last Century': ['Last Century', 'Conde ER 2/33', 'Conde I CXNTURY', 'Peace Alps I CXNTURY']
+    'Last Century': ['Last Century', 'Conde ER 2/33', 'Conde I CXNTURY', 'Peace Alps I CXNTURY'],
+    'Joshua': ['Joshua', 'Menhir 1-1']
   },
   // Pseudos par défaut de DCS, jamais affichés au classement
   ignorePilots: ['Player', 'Joueur'],
