@@ -239,7 +239,7 @@ class BlueSky(Plugin[BlueSkyEventListener]):
                 self._reported.add((n, target))
                 await self.report(f'Le pseudo « {n} » ({self._total[n].get("points", 0)} pts) a été porté par le compte '
                                   f'DCS de « {target} ». Pas fusionné (vol de stats possible) : si c\'est bien la même '
-                                  f'personne, ajouter \'{n}\': \'{target}\' dans aliases de bluesky.yaml.')
+                                  f'personne, taper /fusion ancien: {n} nouveau: {target}')
         old = [n for n in self._total if n in self._alias]
         if not old:
             return
