@@ -43,9 +43,11 @@ Vérification : `powershell -ExecutionPolicy Bypass -File tools\Test-BlueSkyEnvi
 - ⚠️ Ne pas relancer `CONFIGURER-DISCORD.cmd` : il régénère un `nodes.yaml` sans R2D2.
 - Logs R2D2 : `docker compose logs -f bot` ou `~/bluesky-bot/DCSServerBot/logs/dcssb-R2D2.log` (heures en **UTC**).
 - Scores : total par pilote dans `bluesky_scores`, dernier `Scores.lua` lu par **machine/instance** dans `bluesky_scores_base`
-  (`MSI/DCS`, `DESKTOP-G4AMVIN/DCS_Weefe` : renommer un serveur ne change rien). Pseudo changé sans UCID commun :
-  l'ajouter dans `aliases` de `config/plugins/bluesky.yaml` (« ancien: actuel »), puis `docker compose restart bot`
-  (voir PASSATION du 11/11 nuit). Alerte « pseudo utilisé par N comptes DCS » pour un cas vérifié (compte revendu,
+  (`MSI/DCS`, `DESKTOP-G4AMVIN/DCS_Weefe` : renommer un serveur ne change rien). **L'UCID ne fusionne jamais seul**
+  (vol de stats, 20/11) : même personne sous un autre pseudo (même compte DCS ou non) → **`/fusion ancien nouveau`**
+  (DCS Admin, depuis le 09/12 : immédiat, sans relance ; table `bluesky_aliases`, qui garde la fiche d'avant et gagne
+  sur le fichier). Ancienne méthode, toujours lue : `aliases` de `config/plugins/bluesky.yaml` (« ancien: actuel »)
+  puis relance du bot hors mission. Alerte « pseudo utilisé par N comptes DCS » pour un cas vérifié (compte revendu,
   nouveau compte) : mettre les UCID cités par l'alerte dans `known_accounts` du même fichier (« pseudo: [UCID, UCID] »),
   puis relancer ; un autre compte qui prend ce pseudo refait l'alerte.
 
@@ -112,7 +114,7 @@ Le plugin lit `Scores.lua` et les positions des joueurs sur chaque serveur DCS, 
   (heures Blue Sky : site, `/pilote`, `/classement`) et donne l'icône F-18 Blue Sky sur la carte (`bs` dans `lua/mission.lua`).
 - **Multi-équipage** (04/11/2026) : `lua/commands.lua` envoie à la mission les places 2+ de chaque avion (`bsSetCrew`) ;
   le script de mission crédite tout l'équipage (heures, kills, points…). Carte : « Pilote + Gunner ».
-- Discord : `/pilote`, `/classement`, `/enligne`, `/annonce` et `/supprimer_pilote` (RGPD, tous les pseudos de l'UCID) (DCS Admin) ; salon fil (promotions seulement) si `feed_channel` est rempli.
+- Discord : `/pilote`, `/classement`, `/enligne`, `/annonce`, `/fusion` (regrouper deux pseudos) et `/supprimer_pilote` (RGPD, tous les pseudos de l'UCID) (DCS Admin) ; salon fil (promotions seulement) si `feed_channel` est rempli.
 - Missions : clic droit sur le briefing dans #missions-dcs → Applications → **Publier sur le site** → choisir l'événement Discord.
   Le bot poste un sondage d'inscription dans #inscriptions ; le site affiche les inscrits et une page `mission.html`.
 - **Autorôles par réaction** (25/11/2026, `autoroles.py`) : dans le salon `autoroles.channel` (#roles), un message

@@ -11,3 +11,5 @@ CREATE TABLE IF NOT EXISTS bluesky_selected (event_id BIGINT NOT NULL, user_id B
 CREATE TABLE IF NOT EXISTS bluesky_scores (name TEXT PRIMARY KEY, data JSONB NOT NULL);
 -- Dernier Scores.lua lu par serveur : ce qui a été gagné depuis s'ajoute au total, même après une coupure de R2D2
 CREATE TABLE IF NOT EXISTS bluesky_scores_base (server TEXT PRIMARY KEY, data JSONB NOT NULL);
+-- Regroupements de pseudos faits par le staff avec /fusion (ancien pseudo → pilote) ; data = fiche de l'ancien pseudo avant fusion
+CREATE TABLE IF NOT EXISTS bluesky_aliases (name TEXT PRIMARY KEY, target TEXT NOT NULL, author TEXT, time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(), data JSONB);

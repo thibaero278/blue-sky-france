@@ -206,13 +206,17 @@ class BlueSky(Plugin[BlueSkyEventListener]):
         await self.load_aliases()
 
     async def load_aliases(self) -> None:
-        """Seuls les alias manuels de bluesky.yaml fusionnent. L'historique UCID ne fait que signaler : un joueur
-        qui prend une fois le pseudo d'un autre y range ce pseudo sous son propre UCID (vol de stats, 20/11)."""
+        """Seuls les alias manuels fusionnent : bluesky.yaml et /fusion du staff (table bluesky_aliases, qui gagne).
+        L'historique UCID ne fait que signaler : un joueur qui prend une fois le pseudo d'un autre y range ce
+        pseudo sous son propre UCID (vol de stats, 20/11)."""
         async with self.apool.connection() as conn:
             cursor = await conn.execute('SELECT p.ucid, p.name, h.name FROM players p '
                                         'LEFT JOIN players_hist h ON h.ucid = p.ucid')
             rows = await cursor.fetchall()
-        self._alias = sc.resolve({str(k): str(v) for k, v in (self.cfg().get('aliases') or {}).items()})
+            cursor = await conn.execute('SELECT name, target FROM bluesky_aliases')
+            staff = {n: t for n, t in await cursor.fetchall()}
+        yaml_alias = {str(k): str(v) for k, v in (self.cfg().get('aliases') or {}).items()}
+        self._alias = sc.resolve({**yaml_alias, **staff})
         self._ucid_alias = sc.resolve(sc.aliases(rows))
         for name, owners in sc.shared_names(rows, self.cfg().get('known_accounts')).items():
             if name in self._total and (name, len(owners)) not in self._reported:
@@ -1109,6 +1113,10 @@ class BlueSky(Plugin[BlueSkyEventListener]):
         async with self._scores_lock:
             async with self.apool.connection() as conn:
                 await conn.execute('DELETE FROM bluesky_scores WHERE name = ANY(%s)', (names,))
+                # RGPD : aussi les regroupements /fusion (pseudos + fiche gardée avant fusion), chaînes comprises
+                gone = sorted({*names, *(n for n, t in self._alias.items() if t == key)})
+                await conn.execute('DELETE FROM bluesky_aliases WHERE name = ANY(%s) OR target = ANY(%s)',
+                                   (gone, gone))
             # les Scores.lua des serveurs les gardent encore : merge les ignore tant qu'ils ne rejouent pas,
             # et push_scores les retire du fichier au prochain lancement de mission
             self._total = {n: p for n, p in self._total.items() if n not in names}
@@ -1120,6 +1128,63 @@ class BlueSky(Plugin[BlueSkyEventListener]):
             f'Stats effacées : {", ".join(names)}. Site à jour ; les fichiers des serveurs DCS seront nettoyés '
             f'au prochain lancement de mission. Reste `/prune` pour la base du bot (voir CONFORMITE.md § 5).',
             ephemeral=True)
+
+    def fusion_check(self, ancien: str, nouveau: str) -> tuple[str | None, str]:
+        """(erreur, pilote final) avant /fusion. nouveau peut être un nom neuf (« Last Century »)."""
+        if ancien not in self._total:
+            return f'Aucun pilote « {ancien} » dans les scores (ou déjà regroupé).', ''
+        if nouveau == ancien:
+            return 'Ancien et nouveau pseudo identiques.', ''
+        if not 0 < len(nouveau) <= 60 or any(ord(c) < 32 for c in nouveau) or nouveau != nouveau.strip():
+            return 'Nouveau pseudo invalide (1 à 60 caractères, sans retour à la ligne ni espace au bord).', ''
+        target = sc.resolve({**self._alias, ancien: nouveau}).get(ancien)
+        if not target:
+            return f'« {nouveau} » est déjà regroupé sous « {ancien} » : ça ferait une boucle.', ''
+        return None, target
+
+    async def fusion_apply(self, ancien: str, nouveau: str, user) -> str | None:
+        """Enregistre l'alias et regroupe tout de suite. Rend le pilote final, None si refusé (double clic…)."""
+        async with self._scores_lock:
+            error, target = self.fusion_check(ancien, nouveau)
+            if error:
+                return None
+            async with self.apool.connection() as conn:
+                await conn.execute('INSERT INTO bluesky_aliases (name, target, author, data) VALUES (%s, %s, %s, %s) '
+                                   'ON CONFLICT (name) DO UPDATE SET target = EXCLUDED.target, '
+                                   'author = EXCLUDED.author, data = EXCLUDED.data, time = NOW()',
+                                   (ancien, nouveau, str(user)[:100], Json(self._total[ancien])))
+            await self.load_aliases()
+            await self.consolidate()
+        await self.bot.audit(f'a regroupé « {ancien} » sous « {target} » (/fusion).', user=user)
+        servers = self.all_servers()
+        if servers:
+            await self.publish_stats(servers[0])
+        return target
+
+    @command(description='Regroupe les stats d\'un ancien pseudo sous un autre (même personne)')
+    @app_commands.guild_only()
+    @utils.app_has_role('DCS Admin')
+    @app_commands.autocomplete(ancien=pilot_autocomplete, nouveau=pilot_autocomplete)
+    async def fusion(self, interaction: discord.Interaction, ancien: str, nouveau: str):
+        error, target = self.fusion_check(ancien, nouveau)
+        if error:
+            # noinspection PyUnresolvedReferences
+            await interaction.response.send_message(error, ephemeral=True,
+                                                    allowed_mentions=discord.AllowedMentions.none())
+            return
+        a, b = self._total[ancien].get('points', 0), (self._total.get(target) or {}).get('points', 0)
+        if not await utils.yn_question(interaction, f'Regrouper « {ancien} » sous « {target} » ?',
+                                       message=f'« {ancien} » : {a} pts · « {target} » : {b} pts '
+                                               f'{"" if target in self._total else "(nouveau nom) "}→ {a + b} pts.\n'
+                                               f'Seulement si c\'est bien la même personne. Ses gains futurs sous '
+                                               f'« {ancien} » iront aussi sur « {target} ».'):
+            await interaction.followup.send('Annulé.', ephemeral=True)
+            return
+        done = await self.fusion_apply(ancien, nouveau, interaction.user)
+        await interaction.followup.send(
+            f'Regroupé : « {ancien} » → « {done} ». Site à jour ; en jeu, au prochain lancement de mission.'
+            if done else 'Rien fait : déjà regroupé entre-temps.', ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none())
 
     @command(description='Fiche d\'un pilote (Scores.lua du serveur DCS)')
     @app_commands.guild_only()
