@@ -1,6 +1,6 @@
 # PASSATION — Site Blue Sky, mission DCS, bot
 
-_Dernière mise à jour : 14/12/2026_
+_Dernière mise à jour : 15/12/2026_
 
 > À lire en début de session, à mettre à jour en fin de session. Courte exprès : contexte, état, prochaines étapes, pièges, 10 dernières entrées du journal.
 > Historique complet du 18/10 au 03/12/2026 : `PASSATION-archive-2026-12.md`, à ouvrir seulement pour retrouver un détail (commit, md5, sauvegarde).
@@ -21,7 +21,7 @@ _Dernière mise à jour : 14/12/2026_
 | Moteur DCSServerBot | **3.0.5.6** sur R2D2 et MSI (03/12). Weefe encore en 3.0.5.2 (vu pour la dernière fois le 22/11). |
 | Panneau FICHIERS / MAJ | Simplifié le 14/12 (voir journal), envoyé dans `maj/tools/` ; Weefe doit cliquer une fois puis relancer le panneau. Jamais de `maj/` sur le MSI. |
 | Oil on the Fire | v2 jouée le 03/12 à 22 h chez Weefe : « tout ne marchait plus ». Retour à la sauvegarde de 13 h 46, mission retirée du partage. Cause pas trouvée (il faut le `dcs.log` de son serveur). |
-| Mission DAY | Derniers lots injectés : capture, crédits, logistique (23-24/11), véhicules au lancement + mission Train (27/11), série v2 (28/11), correctifs Weefe (14/12). Pas encore joués à fond. |
+| Mission DAY | Derniers lots injectés : capture, crédits, logistique (23-24/11), véhicules au lancement + mission Train (27/11), série v2 (28/11), correctifs Weefe + zone d'entraînement (livrés le 15/12). Pas encore joués à fond. |
 | Serveurs invités | Déployés le 02/12 (Code.gs recollé, plugin sur R2D2) ; pas encore d'invité. |
 | Autorôles #roles | Déployés le 25/11 ; salon encore dans la catégorie staff ; réaction pas testée. |
 | Failles connues | Celles laissées ouvertes par choix de Thibaud : `banc-casseur\failles-ouvertes.md` (hors dépôt). |
@@ -30,7 +30,7 @@ _Dernière mise à jour : 14/12/2026_
 **Marche en jeu, à ne pas faire retester** (dit par Thibaud le 20/11) : Spawn ENI, renforts, voix (dont les 36 de Dawn Sentinel), carte live, classement et les autres systèmes de longue date. Une checklist en jeu ne couvre que ce que la session vient de changer.
 
 ## Prochaines étapes
-00. **Correctifs Weefe du 11/12** : injectés en local le 14/12 (DAY + 6 météos). Reste : commit + push, 7 .miz pour Weefe, plugin sur R2D2 + partage Weefe (3 fichiers Lua/py ; sans lui la fusion des pseudos en jeu ne fait rien), puis test en jeu.
+00. **Livraison du 15/12** : Weefe clique **FICHIERS / MAJ**, puis STOP / GO, et lance la nouvelle DAY (pas sa copie « (9) ») ; Thibaud fait STOP / GO sur le MSI. Puis test en jeu (journal du 15/12).
 0. **`/fusion`** : Thibaud l'essaie sur Discord (un vrai cas, réponse Oui/Non, puis fiche à jour sur le site). Alerte du 10/12 0 h 27 : « BlackBird » porté par 2 comptes DCS (431bad…, 4fa37d…) — à vérifier par le staff (`known_accounts` si c'est réglé).
 1. **Weefe** : FICHIERS / MAJ, double-clic `MAJ-MOTEUR.cmd`, attendre « Moteur 3.0.5.6 installé », puis GO. Jamais GO avant (son agent prendrait la version officielle sans nos patchs). Si ça échoue : pas de GO, fenêtre envoyée à Thibaud.
 2. **Oil on the Fire** : récupérer le `dcs.log` du serveur de Weefe (partie du 03/12, 22 h) et trouver ce qui a cassé avant de renvoyer une v2.
@@ -51,6 +51,8 @@ _Dernière mise à jour : 14/12/2026_
 
 ## Journal (10 dernières entrées)
 _Au-delà de 10, déplacer la plus ancienne à la fin de `PASSATION-archive-2026-12.md`._
+- **15/12 (1 h 45)** : **zone d'entraînement** (demande de Thibaud) : champ de tir « champ-1 » à « champ-8 » (90 cibles à moins de 560 m du waypoint « train » de l'A-10 `A10C`, ~11 km au sud-ouest de Senaki) : tout ce qui est détruit à moins de 2 km du waypoint ne donne ni points, ni kill, ni record (message « ZONE D'ENTRAINEMENT »). Centre lu dans la .miz (`TRAINING_ZONE`). Scénario `zone_entrainement` (échoue sur l'ancien script). Limite : cible dont DCS ne donne plus la position au moment du kill = comptée.
+  **Livré** : injecté (sauvegarde `…_2026-12-15_01-37-26.miz.bak`, DAY md5 `34683301…`) + 6 météos ; commit `411aec0` poussé (correctifs du 11/12 compris) ; plugin (alias en jeu) sur R2D2 (md5 `f0fd2340…` / `bd331119…` / `f19ccb0e…`, ancien dans `~/backups/plugin-bluesky.avant-2026-12-15_alias/`), bot relancé à 1 h 41 (« BlueSky loaded »), mêmes fichiers dans les deux copies de `partage/maj` et dans le moteur du MSI (`Install-BlueSkyPlugin.ps1`) ; 7 .miz dans `partage/fichiers` (md5 identiques, HTTP 200 ; anciennes dans `~/backups/mission-weefe-avant-2026-12-15-reprise/`). Passe casseur du plugin : pseudos piégés dans une fusion (guillemets, crochets, octet nul, emoji) = aucun code exécuté (`banc-casseur\scores-dcs-infra\a11_alias_en_jeu.py`) ; plus gros envoi 4,8 Ko sur 8 Ko. **Pas testé en jeu.**
 - **14/12 (19 h 35)** : 1er essai en jeu de Thibaud : cercles de la carte F10 visibles, slot Aerobatics reconnu (dcs.log « slot Blue Sky : oui »). À sa demande : **noms des bases retirés** de la carte, **cercles centrés** sur le milieu de la piste la plus longue (`BaseCenter` ; `getPoint()` d'un aérodrome = bout de piste), zone de capture et d'arrivée du convoi centrées pareil. Réinjecté (87 entrées, sauvegarde `…_2026-12-14_19-35-18.miz.bak`, md5 `84061573…`) + 6 météos. Tests 12/12, centrage pas vu en jeu. Plugin du 11/12 : toujours pas déployé (R2D2, MSI et `partage/maj` ont l'ancienne version, md5 `0e41bcaf…`) ; à faire hors mission de Weefe, passe casseur du plugin d'abord.
 - **14/12 (19 h 16)** : correctifs Weefe du 11/12 **injectés** dans la DAY (87 entrées, sauvegarde `bakup\…DAY_Caucasus_2026-12-14_19-16-36.miz.bak`, md5 `b9a529a2…`) + 6 météos refaites (elles ont maintenant les 6 modèles de slots du 11/12). Passe casseur (`banc-casseur\mission-reprise\`) : **1 bug corrigé** (les convois de reprise de Sochi, Anapa et Pashkovsky portaient le même nom `sochi convoie#001`, le 2e effaçait le 1er → `GetSpawner`), achat IA qui arrive après la reprise = message « arrive trop tard… (credits perdus) » (choix de Thibaud) ; relance d'une base reprise et fusion reçue en plein vol : tiennent. Faux MOOSE rendu fidèle (numérotation par `SPAWN:New`). 2 scénarios ajoutés, tests 12/12. **Pas commité, pas poussé, pas envoyé à Weefe, plugin pas déployé, pas testé en jeu.**
 - **14/12** : bouton FICHIERS / MAJ simplifié (plainte de Weefe : « plein de vieux fichiers »). Journal nginx : son clic du 14/12 n'a **rien** téléchargé, mais le panneau ouvrait quand même `Recus de Thibaud\` (cause probable, pas vue sur son PC). Maintenant : dossier ouvert seulement s'il y a du neuf, une seule ligne « Bot mis à jour », plus de `.bak`, liste `.deja-recus.json` sortie du dossier (il peut le vider). **Trouvé en route** : un clic sur le MSI le 12/12 à 23 h 04 avait écrasé les 3 fichiers du plugin du 11/12 (`commands.py`, `lua/commands.lua`, `lua/mission.lua`) ; remis depuis leurs `.bak`, et le bouton ne touche plus `maj/` sur le MSI. Tests 12/12 ; md5 `9dfa4b31…` ; ancien dans `~/backups/bluesky_control_center.py.avant-simple-20261214`. Rien de commité.
