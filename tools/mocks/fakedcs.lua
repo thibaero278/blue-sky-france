@@ -27,7 +27,7 @@ function F.reset(writedir)
     F.queue = {}
     F.units, F.unitList, F.groups, F.groupList = {}, {}, {}, {}
     F.statics, F.staticList, F.airbases, F.airbaseList, F.zones = {}, {}, {}, {}, {}
-    F.templates, F.staticTemplates, F.spawnCount = {}, {}, {}
+    F.templates, F.staticTemplates = {}, {}
     F.moose, F.rawHandlers, F.wrapped = {}, {}, {}
     F.msgs, F.sounds, F.errors, F.log = {}, {}, {}, {}
     F.menus = { coalition = {}, group = {} }
@@ -57,6 +57,7 @@ Group = { Category = { AIRPLANE = 0, HELICOPTER = 1, GROUND = 2, SHIP = 3, TRAIN
 StaticObject = {}
 Airbase = { Category = { AIRDROME = 0, HELIPAD = 1, SHIP = 2 } }
 Weapon = { Category = { SHELL = 0, MISSILE = 1, ROCKET = 2, BOMB = 3 } }
+radio = { modulation = { AM = 0, FM = 1 } }
 land = { SurfaceType = { LAND = 1, SHALLOW_WATER = 2, WATER = 3, ROAD = 4, RUNWAY = 5 } }
 local EVENT_IDS = { Shot = 1, Hit = 2, Takeoff = 3, Land = 4, Crash = 5, Ejection = 6, Refueling = 7, Dead = 8,
     PilotDead = 9, MissionEnd = 12, RefuelingStop = 14, Birth = 15, EngineShutdown = 19, PlayerEnterUnit = 20, PlayerLeaveUnit = 21,
@@ -80,6 +81,7 @@ function Obj:getTypeName() return self.type end
 function Obj:getCoalition() return self.coal end
 function Obj:getCategory() return self.objcat end
 function Obj:getPoint() return { x = self.x, y = self.y, z = self.z } end
+function Obj:getRunways() return self.runways or {} end -- { { length, position = milieu }, ... } (posées par le scénario)
 function Obj:getPosition()
     local h = self.heading or 0 -- radians, 0 = nord (x)
     return { p = self:getPoint(), x = { x = math.cos(h), y = 0, z = math.sin(h) }, y = { x = 0, y = 1, z = 0 },
@@ -127,6 +129,12 @@ function Grp:getID() return self.id end
 function Grp:getCoalition() return self.coal end
 function Grp:getCategory() return self.cat end
 function Grp:destroy() for _, u in ipairs(self:getUnits()) do u.exists = false end end
+-- contrôleur : garde la dernière tâche donnée (route d'un convoi, 11/12)
+function Grp:getController()
+    local g = self
+    return { setTask = function(_, task) g.task = task end,
+             setCommand = function(_, cmd) g.commands = g.commands or {} g.commands[#g.commands + 1] = cmd end }
+end
 function Grp:activate() -- activation retardée : DCS envoie Birth pour chaque unité
     for _, u in ipairs(self:getUnits()) do
         if not u.active then
@@ -363,6 +371,12 @@ function trigger.action.outTextForUnit(id, text) F.message("unit", id, text) end
 function trigger.action.outTextForCoalition(side, text) F.message("coalition", side, text) end
 function trigger.action.outSoundForUnit(id, file) F.sound("unit", id, file) end
 function trigger.action.outSound(file) F.sound("all", nil, file) end
+-- dessins de la carte F10 (11/12) : F.marks[id] = { kind, color, text }, comme DCS un id deja pris est refuse
+F.marks = {}
+local function addMark(id, m) if F.marks[id] then error("mark id deja utilise : " .. id, 3) end F.marks[id] = m end
+function trigger.action.circleToAll(coal, id, p, r, color) addMark(id, { kind = "circle", color = color, p = p, r = r }) end
+function trigger.action.textToAll(coal, id, p, color, fill, size, ro, text) addMark(id, { kind = "text", color = color, text = text }) end
+function trigger.action.removeMark(id) F.marks[id] = nil end
 function trigger.misc.getZone(name)
     local z = F.zones[name]
     return z and { point = { x = z.x or 0, y = 0, z = z.z or 0 }, radius = z.r or 0 }
@@ -471,11 +485,14 @@ function GroupW:OptionROEWeaponFree() self.roe = "free" return self end
 function GroupW:OptionROEHoldFire() self.roe = "hold" return self end
 
 -- Copie d'un modèle de la mission, noms comme MOOSE : "21-1#001", unités "21-1#001-01"
-local function spawnCopy(prefix, p, speed)
+-- 14/12 : comme le vrai MOOSE, la numérotation (#001) repart à zéro à chaque SPAWN:New ; comme DCS, un groupe du même nom remplace l'ancien
+local function spawnCopy(sp, p, speed)
+    local prefix = sp.prefix
     local t = F.templates[prefix]
-    local n = (F.spawnCount[prefix] or 0) + 1
-    F.spawnCount[prefix] = n
+    sp.n = (sp.n or 0) + 1
+    local n = sp.n
     local name = prefix .. string.format("#%03d", n)
+    for _, old in ipairs(F.groups[name] and F.groups[name].units or {}) do old.exists = false end
     local air = t.kind == "AIRPLANE" or t.kind == "HELICOPTER"
     local units = {}
     for i, ud in ipairs(t.units or { {} }) do
@@ -505,9 +522,9 @@ function SPAWN:Spawn()
         local v = self.zones[1]:GetRandomVec2()
         p = { x = v.x, z = v.y }
     end
-    return spawnCopy(self.prefix, p, self.speed)
+    return spawnCopy(self, p, self.speed)
 end
-function SPAWN:SpawnFromVec3(p) return spawnCopy(self.prefix, p, self.speed) end
+function SPAWN:SpawnFromVec3(p) return spawnCopy(self, p, self.speed) end
 
 SPAWNSTATIC = {}
 SPAWNSTATIC.__index = SPAWNSTATIC

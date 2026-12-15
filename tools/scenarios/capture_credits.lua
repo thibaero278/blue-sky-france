@@ -62,7 +62,8 @@ return {
         end },
         { t = 501, check = { message = { player = "Weefe", has = "Sochi est bleue (C-130 IA achete par Dex)" },
                              stats = { Dex = { points = 120 } },
-                             ok = function(F, env) return coal(F, "Sochi-Adler") == 2 and not env.BuyBusy.Sochi, "Sochi pas bleue" end } },
+                             ok = function(F, env) return coal(F, "Sochi-Adler") == 2 and not env.BuyBusy.Sochi
+                                 and F.marks[91002].color[3] == 1 and F.marks[91002].color[1] == 0, "Sochi pas bleue (ou carte F10)" end } },
         { t = 625, check = { ok = function(F) return not F.units["ACHAT CARGO 2-1"].exists, "C-130 pas retire apres la pose" end } },
         -- CAP alliee sur Anapa : 2 F-15C armes ; une 2e refusee (plus assez de credits)
         { t = 630, menu = { player = "Dex", path = "MISSIONS > CAPTURE > Acheter CAP alliee (40 cr) > Anapa" } },

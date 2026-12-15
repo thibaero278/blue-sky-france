@@ -109,6 +109,7 @@ for i, part in enumerate(parts, 1):
          'server_name': 'Blue Sky France', 'channel': '-1'}
     if i == len(parts):
         m['remove'] = json.dumps(['Branch 1-1 | Weefe'])
+        m['alias'] = json.dumps({f'Ancien pseudo n°{k} | BlueSky': 'Joshua' for k in range(30)})  # 11/12 : liste des fusions
     msgs.append(m)
     assert len(json.dumps(m).encode('utf-8')) < 8192, len(json.dumps(m).encode('utf-8'))
 assert len(parts) > 1 and sum(len(p) for p in parts) == len(big)
@@ -121,7 +122,7 @@ lua.execute('''
 net = { json2lua = function(s) return py_json2lua(s) end, dostring_in = function(_, code) SENT[#SENT + 1] = code end }
 utils = { basicSerialize = function(s) return string.format('%q', s) end }
 log = { write = function() end, WARNING = 1 }
-SENT, Scores, SAVED = {}, { ['Branch 1-1 | Weefe'] = { points = 524 } }, 0
+SENT, Scores, SAVED, BSAlias = {}, { ['Branch 1-1 | Weefe'] = { points = 524 } }, 0, { ['Vieux'] = 'X' }
 function InitPlayer(n) Scores[n] = Scores[n] or {}; return Scores[n] end
 function SaveScores() SAVED = SAVED + 1 end
 env = { info = function() end, warning = function() end }
@@ -141,6 +142,7 @@ for m in reversed(msgs):   # ordre d'arrivée quelconque
         assert lua.eval('SAVED') == 0   # rien d'appliqué avant le dernier morceau
 assert lua.eval('SAVED') == 1 and lua.eval('BS_SCORES_SYNCED') == '220501123456'
 assert lua.eval('Scores["Branch 1-1 | Weefe"]') is None   # ancien pseudo retiré du fichier
+assert lua.eval('BSAlias["Ancien pseudo n°29 | BlueSky"]') == 'Joshua' and lua.eval('BSAlias.Vieux') is None  # liste remplacée
 n = lua.eval('(function() local c = 0 for _ in pairs(Scores) do c = c + 1 end return c end)()')
 assert n == len(big), n
 # un seul morceau (petit total, ou ancien hook sans id) : appliqué tout de suite

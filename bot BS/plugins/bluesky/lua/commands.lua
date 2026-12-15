@@ -40,6 +40,7 @@ function dcsbot.bsSetScores(json)
     local script = 'dcsbot.bsSetScores(' .. utils.basicSerialize(json.scores or '{}') .. ', ' ..
                    (json.remove and utils.basicSerialize(json.remove) or 'nil') .. ', ' ..
                    utils.basicSerialize(tostring(json.id or '')) .. ', ' ..
-                   tostring(tonumber(json.part) or 1) .. ', ' .. tostring(tonumber(json.parts) or 1) .. ')'
+                   tostring(tonumber(json.part) or 1) .. ', ' .. tostring(tonumber(json.parts) or 1) .. ', ' ..
+                   (json.alias and utils.basicSerialize(json.alias) or 'nil') .. ')'
     net.dostring_in('mission', 'a_do_script(' .. utils.basicSerialize(script) .. ')')
 end

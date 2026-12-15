@@ -459,6 +459,8 @@ class BlueSky(Plugin[BlueSkyEventListener]):
                 msg = {'command': 'bsSetScores', 'scores': json.dumps(part), 'id': pid, 'part': i, 'parts': len(parts)}
                 if i == len(parts):
                     msg['remove'] = json.dumps(removed)
+                    # shortcut: ~100 fusions de 60 caractères dépassent les 8 Ko du dernier morceau (envoi perdu, pas confirmé) ; découper si ça grossit
+                    msg['alias'] = json.dumps(self._alias)  # 11/12 : un ancien pseudo écrit dans la fiche du pilote (BSAlias)
                 await server.send_to_dcs(msg)
 
     async def confirm_push(self, server: Server) -> None:

@@ -71,13 +71,12 @@ local TIME_PTS_S = 300 -- 1 point de score par tranche de 5 min de vol
 -- SERIE (20/11, v2 du 28/11, choix de Thibaud du 27/11) : chaque vol valable (>= STREAK_MIN_S ou 1 kill, atterrissage
 -- valide sur une base, voir CheckLandings) ajoute STREAK_STEP au multiplicateur du vol suivant, des l'atterrissage (plus de
 -- coupure moteur) : x1, x1,5, x2, x2,5, x3 (plafond, 5e vol). Bonus sur les points de combat (kills, missions) et sur ceux
--- du temps de vol de la 1re heure du vol (STREAK_TIME_S ; au-dela : x1). Redecoller moins de STREAK_GROUND_S apres
--- l'atterrissage : ce vol-la est neutre. Remise a zero : mort, crash, ejection, slot quitte en vol. Pose hors aeroport /
+-- du temps de vol de la 1re heure du vol (STREAK_TIME_S ; au-dela : x1). 11/12 (Weefe) : plus de delai au sol, la serie est
+-- acquise et sauvegardee des l'atterrissage valide, meme si on change d'avion ou de serveur. Remise a zero : mort, crash, ejection, slot quitte en vol. Pose hors aeroport /
 -- train casse sur PA : vol neutre (pas de bonus, serie inchangee).
 -- s.serie est une chaine : le bot (scores.py, merge) garde la derniere valeur au lieu d'additionner les gains.
 STREAK_STEP, STREAK_MAX, STREAK_MIN_S = 0.5, 3, 300
-STREAK_TIME_S, STREAK_GROUND_S = 3600, 120
-StreakLandedAt = {} -- pilote -> heure de son dernier atterrissage valide
+STREAK_TIME_S = 3600
 local TRACK_INTERVAL = 0.05
 local IP_DISTANCE = 50
 
@@ -93,14 +92,19 @@ BSMode = {}               -- pilote -> true : mode Blue Sky active au sol (lu au
 BSSince = {}              -- pilote -> heure d'activation du mode : le temps Blue Sky compte depuis l'activation (27/11)
 PlayerType = {}           -- pilote -> type de son avion (annonce des records, 23/11)
 AutoBSUnit = {}           -- pilote -> unite d'un slot Blue Sky (mode Blue Sky permanent, 23/11)
-BS_AUTO_PREFIX = "Aerobatics Team" -- groupes de la .miz : "Aerobatics Team" et "Aerobatics Team 2" (Mozdok, 8 places)
+BS_AUTO_MATCH = "aerobatic" -- 11/12 : tout groupe dont le nom contient "aerobatic" (casse ignoree) : "Aerobatics Team " et "Aerobatics Team 2" (Mozdok, 8 places)
 WelcomeVoiced = {}        -- pilote -> true : voix d'accueil deja jouee depuis le lancement de la mission
 WELCOME_VOICE_DELAY_S = 10 -- s apres l'apparition avant la voix d'accueil (cockpit charge chez le joueur)
 BSCrew = {}               -- unite -> places 2, 3... occupees (pseudos), envoye toutes les 5 s par le bot (mission.lua)
 CrewUnit = {}             -- membre d'equipage en vol -> unite ou son vol a commence
 SeatUnit = {}             -- joueur -> unite ou le serveur le voit assis (BSCrew), pour detecter qu'il change de place
 
+-- 11/12 : pseudos regroupes sur R2D2 (/fusion, bluesky.yaml), recus avec le total (mission.lua : bsSetScores).
+-- Un ancien pseudo ecrit directement dans la fiche du pilote : messages (morts, points) et Scores.lua au bon total.
+BSAlias = BSAlias or {}   -- ancien pseudo -> pseudo du pilote
+
 function InitPlayer(playerName)
+    playerName = BSAlias[playerName] or playerName
     local s = Scores[playerName] or {}
     for _, field in ipairs(SCORE_FIELDS) do
         s[field] = s[field] or 0
@@ -340,17 +344,13 @@ end
 -- VOL : DEBUT / FIN / RAVITAILLEMENT
 ------------------------------------------------------------
 local function StartFlight(playerName)
-    InitPlayer(playerName)
+    local s = InitPlayer(playerName)
     local f = NewFlight()
     f.active = true
     f.startTime = timer.getTime()
     Flights[playerName] = f
-    -- serie v2 : redecolle trop vite apres l'atterrissage -> ce vol est neutre ; renvoie la ligne d'alerte (sinon "")
-    local ground = StreakLandedAt[playerName] and f.startTime - StreakLandedAt[playerName]
-    if not ground or ground >= STREAK_GROUND_S then return "" end
-    f.streakNeutral = true
-    return string.format("\nRedecolle apres %d s : ce vol ne compte pas pour la serie (%d min au sol entre deux vols).",
-        ground, STREAK_GROUND_S / 60)
+    -- ligne ajoutee au message de decollage (11/12 : multiplicateur de ce vol)
+    return "\nSERIE : " .. s.serie .. " vol(s) d'affilee, ce vol " .. MultText(StreakMult(s))
 end
 
 -- Termine un contact ravitaillement en cours, renvoie sa duree
@@ -501,28 +501,33 @@ local function FlightSummary(f, elapsed)
 end
 
 -- Serie a l'atterrissage valide : multiplicateur a appliquer (nil si vol neutre), serie +1 si le vol est valable,
--- ligne du message dans f.streakLine
-function LandStreak(playerName, f, elapsed, clean)
-    local s = InitPlayer(playerName)
-    if not clean or f.streakNeutral then
-        f.streakLine = "\nSerie : " .. (clean and "redecolle trop tot" or "pose rate") .. ", vol neutre (" .. s.serie ..
-            " vol(s), " .. MultText(StreakMult(s)) .. ")"
-        return nil
-    end
-    local mult = StreakMult(s)
-    if elapsed < STREAK_MIN_S and f.airair + f.airsol + f.airmer == 0 then
-        f.streakLine = "\nSerie : " .. MultText(mult) .. "\nVol trop court pour la serie (5 min ou 1 kill)"
-        return mult
-    end
-    s.serie = tostring((tonumber(s.serie) or 0) + 1)
-    f.streakLine = "\nSerie : " .. MultText(mult) .. "\nSerie validee : " .. s.serie .. " vol(s) d'affilee, prochain vol " ..
-        MultText(StreakMult(s)) .. " (reste " .. STREAK_GROUND_S / 60 .. " min au sol)"
-    return mult
+-- ligne du message dans f.streakLine (11/12 : messages refaits, demande de Weefe)
+local function StreakKept(s)
+    return "serie gardee : " .. s.serie .. " vol(s), prochain vol " .. MultText(StreakMult(s))
 end
 
--- Affiche le bonus de serie, une fois les points calcules
+function LandStreak(playerName, f, elapsed, clean)
+    local s = InitPlayer(playerName)
+    if not clean then
+        f.streakLine = "\nSERIE : pose ratee, vol neutre, " .. StreakKept(s)
+        return nil
+    end
+    f.streakMult = StreakMult(s)
+    if elapsed < STREAK_MIN_S and f.airair + f.airsol + f.airmer == 0 then
+        f.streakLine = "\nSERIE : vol trop court (5 min ou 1 kill), " .. StreakKept(s)
+        return f.streakMult
+    end
+    s.serie = tostring((tonumber(s.serie) or 0) + 1)
+    f.streakLine = "\nSERIE VALIDEE ET SAUVEGARDEE : " .. s.serie .. " vol(s) d'affilee" ..
+        "\nProchain vol : " .. MultText(StreakMult(s)) .. " (meme apres un changement d'avion ou de serveur)"
+    return f.streakMult
+end
+
+-- Affiche le bonus de serie de ce vol, une fois les points calcules
 function StreakBonusLine(f)
-    if (f.streakBonus or 0) > 0 then f.streakLine = f.streakLine:gsub("^(\nSerie : x[%d,]+)", "%1 (+" .. f.streakBonus .. " pts)") end
+    if (f.streakBonus or 0) > 0 then
+        f.streakLine = "\nBonus serie de ce vol : " .. MultText(f.streakMult) .. " (+" .. f.streakBonus .. " pts)" .. f.streakLine
+    end
 end
 
 ------------------------------------------------------------
@@ -589,7 +594,11 @@ function ScoreMenuHandler:OnEventBirth(EventData)
         -- slots Blue Sky de Mozdok (groupes "Aerobatics Team...") : mode Blue Sky actif d'office, de l'apparition a la sortie de l'avion
         AutoBSUnit[playerName] = nil
         local g = dcsUnit:getGroup()
-        if g and g:getName():sub(1, #BS_AUTO_PREFIX) == BS_AUTO_PREFIX then
+        local gName = g and g:getName() or "?"
+        -- 11/12 : Weefe n'a rien eu en prenant ces slots : la trace dit si l'apparition est vue et le groupe reconnu
+        env.info("BLUESKY : apparition de " .. playerName .. " dans le groupe '" .. gName .. "' (slot Blue Sky : " ..
+            (gName:lower():find(BS_AUTO_MATCH, 1, true) and "oui" or "non") .. ")")
+        if gName:lower():find(BS_AUTO_MATCH, 1, true) then
             AutoBSUnit[playerName] = dcsUnit:getName()
             BSMode[playerName], BSSince[playerName] = true, timer.getTime()
             MessageToPlayer(dcsUnit:getID(), "SLOT BLUE SKY : mode Blue Sky actif d'office.\n" ..
@@ -608,6 +617,7 @@ function ScoreMenuHandler:OnEventBirth(EventData)
             "Bienvenue sur Blue Sky, " .. playerName .. " !\n" ..
             "GRADE : " .. rank.name .. " (" .. s.points .. " pts)\n" ..
             "Frequences PA / tankers : sur le kneeboard\n" ..
+            "SERIE : " .. s.serie .. " vol(s) d'affilee, prochain vol " .. MultText(StreakMult(s)) .. "\n" ..
             "Tes stats : F10 > STATISTIQUES\n" ..
             "Vol Blue Sky : F10 > MODE BLUE SKY (au sol)\n" ..
             "Discord : discord.gg/zVEsRbm8h2", 15)
@@ -870,7 +880,6 @@ function LandFlight(playerName, f, elapsed, base, onField, dcsUnit, sound)
     CommitFlightKills(playerName, f, elapsed, not onField and OFFFIELD_DIVISOR or nil,
         LandStreak(playerName, f, elapsed, onField and not troll))
     StreakBonusLine(f)
-    StreakLandedAt[playerName] = timer.getTime()
     if troll then
         SaveScores()
         MessageToPlayer(unitID, TROLL_MESSAGES[math.random(#TROLL_MESSAGES)] .. FlightSummary(f, elapsed), 10)
@@ -1064,7 +1073,7 @@ function RefuelHandler:OnEventRefuelingStop(EventData)
 
     MessageToPlayer(UnitIDFromEvent(EventData),
         "RAVITAILLEMENT TERMINE\nDuree : " .. FormatFlightTime(duration) ..
-        "\nTotal ravitaillement : " .. FormatFlightTimeLong(Scores[playerName].refuelTime), 6)
+        "\nTotal ravitaillement : " .. FormatFlightTimeLong(InitPlayer(playerName).refuelTime), 6)
 end
 
 ------------------------------------------------------------
@@ -1214,6 +1223,20 @@ local function ClassifyKill(EventData)
     return nil
 end
 
+-- ZONE D'ENTRAINEMENT (15/12, demande de Thibaud) : champ de tir "champ-1" a "champ-8" (90 cibles, 560 m autour du
+-- waypoint "train" de l'A-10 "A10C", ~11 km au sud-ouest de Senaki). Tout ce qui y est detruit : ni points, ni kill, ni record.
+-- Centre lu dans la .miz (le waypoint suit si Thibaud le deplace), sinon sa position du 15/12.
+TRAINING_ZONE = { x = -293022, z = 651277, r = 2000 }
+for _, side in pairs((env.mission and env.mission.coalition) or {}) do
+    for _, c in ipairs(side.country or {}) do
+        for _, g in ipairs((c.plane and c.plane.group) or {}) do
+            for _, wp in ipairs(g.name == "A10C" and g.route and g.route.points or {}) do
+                if type(wp.name) == "string" and wp.name:lower() == "train" then TRAINING_ZONE.x, TRAINING_ZONE.z = wp.x, wp.y end
+            end
+        end
+    end
+end
+
 KillHandler = EVENTHANDLER:New()
 KillHandler:HandleEvent(EVENTS.Kill)
 
@@ -1241,9 +1264,13 @@ function KillHandler:OnEventKill(EventData)
     if not kind then return end
     -- avion a intercepter abattu sans autorisation par un membre de la mission : 0 pt (IcptKillAllowed plus bas)
     if not IcptKillAllowed(EventData, playerName) then return end
+    local targetPoint = GetTargetPoint(EventData)
+    if targetPoint and Distance2D(targetPoint, TRAINING_ZONE) <= TRAINING_ZONE.r then
+        MessageToPlayer(unitID, "ZONE D'ENTRAINEMENT\nCible detruite, pas de points ni de kill.", 5)
+        return
+    end
     CapKill(EventData, playerName)
 
-    local targetPoint = GetTargetPoint(EventData)
     local shooterPoint = EventData.IniDCSUnit:isExist() and EventData.IniDCSUnit:getPoint() or nil
     -- distance pour les records : au moment du tir pour une arme suivie, sinon (canon) au moment du kill ; au moins 1 m (0 = pas de record)
     local shot = type(EventData.weapon) == "table" and Shots[EventData.weapon.id_]
@@ -1564,17 +1591,35 @@ function Clear()
 end
 
 -- TANKERS
+-- 11/12 : radio (MHz, AM) et TACAN de la page 01 du kneeboard, reglees sur l'avion apparu : la balise du modele
+-- (ActivateBeacon de la .miz) vise l'unite du modele, absente en jeu, donc pas la copie appelee par F10.
+-- tacan = { canal, systeme DCS (5 = tanker Y, 14 = A/A Y), frequence en Hz donnee par l'editeur, indicatif }
 local TANKERS = {
-    { label = "S3-B",        template = "S3B" },
-    { label = "A-6",         template = "A6" }, -- 14/11 : ajoute par Thibaud dans l'editeur (Phoenix 1-1)
-    { label = "KC-135 MPRS", template = "MPRS" },
-    { label = "KC-135",      template = "KC135" },
-    { label = "KC-130",      template = "KC130" },
-    { label = "IL-78",       template = "IL78" },
+    { label = "S3-B",        template = "S3B",   mhz = 241, tacan = { 3, 5, 1090000000, "TKR" } },
+    { label = "A-6",         template = "A6",    mhz = 242, tacan = { 6, 14, 1093000000, "TKR" } }, -- 14/11 : Phoenix 1-1
+    { label = "KC-135 MPRS", template = "MPRS",  mhz = 255, tacan = { 44, 5, 1131000000, "TKR" } },
+    { label = "KC-135",      template = "KC135", mhz = 246, tacan = { 14, 5, 1101000000, "KC1" } },
+    { label = "KC-130",      template = "KC130", mhz = 235, tacan = { 16, 5, 1103000000, "TKR" } },
+    { label = "IL-78",       template = "IL78",  mhz = 249 },
 }
 
 local function SpawnTanker(template)
-    GetSpawner(template):Spawn()
+    local grp = GetSpawner(template):Spawn()
+    local def
+    for _, tk in ipairs(TANKERS) do if tk.template == template then def = tk end end
+    local ok, err = pcall(function()
+        local g = grp:GetDCSObject()
+        local c, u = g:getController(), g:getUnit(1)
+        c:setCommand({ id = "SetFrequency", params = { frequency = def.mhz * 1000000, modulation = radio.modulation.AM } })
+        if def.tacan then
+            c:setCommand({ id = "ActivateBeacon", params = { type = 4, system = def.tacan[2], name = def.label, callsign = def.tacan[4],
+                frequency = def.tacan[3], channel = def.tacan[1], modeChannel = "Y", bearing = true, AA = def.tacan[2] == 14,
+                unitId = u:getID() } })
+        end
+        env.info(string.format("BLUESKY : tanker %s appele, radio %d MHz, TACAN %s", def.label, def.mhz,
+            def.tacan and (def.tacan[1] .. "Y " .. def.tacan[4]) or "aucune"))
+    end)
+    if not ok then env.warning("BLUESKY : tanker " .. tostring(template) .. " : radio / TACAN pas reglees : " .. tostring(err)) end
 end
 
 -- AIR-SOL : Croix
@@ -3120,9 +3165,16 @@ BuyBusy = {}          -- base -> true : un transport achete est deja en route
 CapBusy = {}          -- base -> true : une CAP achetee y tourne deja (pas 10 patrouilles empilees)
 BuyCount = 0
 CampaignAB = {}       -- base -> aerodrome DCS (false : introuvable)
+-- 11/12 : convoi qui reprend une base blanche (modele de la .miz, depart x = nord, y = est de l'editeur)
+RETAKE = {
+    Gudauta = { template = "Gudauta convoie", x = -167919, y = 466334 }, -- sa route d'origine : Sochi -> Gudauta (58 km)
+    Sochi   = { template = "sochi convoie",   x = -152314, y = 446185 }, -- bout de sa route d'origine, 20 km au nord-ouest
+}
+RETAKE_DELAY_S, RETAKE_RADIUS, RETAKE_SPEED = 300, 2000, 15 -- 5 min, 2 km, 15 m/s (54 km/h)
+RETAKE_FROM_M = 25000 -- bases sans convoi a elles (Anapa, Pashkovsky) : copie de "sochi convoie" partie a 25 km, cote base suivante
 
 function Credits(name)
-    local s = Scores[name]
+    local s = Scores[BSAlias[name] or name]
     return s and math.max(0, math.floor((s.points or 0) - (s.creditsSpent or 0))) or 0
 end
 
@@ -3146,6 +3198,38 @@ do
         return best
     end
 
+    -- Milieu de la piste la plus longue : getPoint() d'un aerodrome est au bout d'une piste, jusqu'a 1,5 km du milieu (vu en jeu le 14/12)
+    function BaseCenter(ab)
+        local ok, runways = pcall(function() return ab:getRunways() end)
+        local best
+        for _, r in pairs(ok and runways or {}) do
+            if r.position and (not best or (r.length or 0) > (best.length or 0)) then best = r end
+        end
+        return best and best.position or ab:getPoint()
+    end
+
+    -- CARTE F10 (11/12, demande de Thibaud) : cercle de chaque base de la campagne, a la couleur de son camp, redessine a
+    -- chaque changement (rouge = russe, blanc = neutre a capturer, bleu = a nous). Visible de tous. 14/12 : plus de nom.
+    local MAP_COLORS = {
+        red   = { { 1, 0, 0, 1 }, { 1, 0, 0, 0.2 } },
+        white = { { 1, 1, 1, 1 }, { 1, 1, 1, 0.3 } },
+        blue  = { { 0, 0.4, 1, 1 }, { 0, 0.4, 1, 0.2 } },
+    }
+    BASE_MARK_ID = 91000 -- id du cercle : 91000 + n° de la base ; loin des marques des joueurs
+    function DrawBase(name)
+        local ab = BaseAirbase(name)
+        if not ab then return end
+        local i
+        for k, c in ipairs(CAMPAIGN) do if c.base == name then i = k end end
+        if not i then return end
+        local col, id, p = MAP_COLORS[BaseState[name] or "red"], BASE_MARK_ID + i, BaseCenter(ab)
+        local ok, err = pcall(function()
+            trigger.action.removeMark(id)
+            trigger.action.circleToAll(-1, id, p, CAPTURE_RADIUS, col[1], col[2], 1, true)
+        end)
+        if not ok then env.warning("BLUESKY : carte F10, base " .. name .. " : " .. tostring(err)) end
+    end
+
     local function SetBaseSide(name, side)
         local ab = BaseAirbase(name)
         if ab then
@@ -3155,11 +3239,26 @@ do
             if not ok then env.warning("BLUESKY : capture : setCoalition " .. name .. " : " .. tostring(err)) end
         end
         BaseState[name] = (side == 0 and "white") or (side == BLUE_SIDE and "blue") or nil
+        DrawBase(name)
     end
 
     for _, c in ipairs(CAMPAIGN) do
         local ab = BaseAirbase(c.base)
         if ab then pcall(function() ab:autoCapture(false) end) end
+        DrawBase(c.base) -- toutes rouges au lancement
+    end
+
+    -- 11/12 : reprise aussi pour les bases sans convoi (la derniere, Krasnodar, n'en a pas : front brise, victoire)
+    local center = {}
+    for _, b in ipairs(BASES) do center[b.name] = b end
+    for k, c in ipairs(CAMPAIGN) do
+        local nxt, b = CAMPAIGN[k + 1], center[c.base]
+        local n = nxt and center[nxt.base]
+        if not RETAKE[c.base] and b and n then
+            local dx, dy = n.x - b.x, n.y - b.y
+            local d = math.sqrt(dx * dx + dy * dy)
+            RETAKE[c.base] = { template = "sochi convoie", x = b.x + dx / d * RETAKE_FROM_M, y = b.y + dy / d * RETAKE_FROM_M }
+        end
     end
 
     local function WhiteList()
@@ -3174,6 +3273,49 @@ do
         MESSAGE:New("COMMANDEMENT : " .. name .. " est neutre (blanche). Capturez-la : debarquez des troupes avec un transport " ..
             "(F10 > LOGISTIQUE), ou achetez un cargo IA avec vos credits (F10 > MISSIONS > CAPTURE).", 20):ToAll()
         env.info("BLUESKY : capture, " .. name .. " blanche")
+        if RETAKE[name] then timer.scheduleFunction(StartRetake, name, timer.getTime() + RETAKE_DELAY_S) end
+    end
+
+    -- REPRISE (11/12, demande de Weefe) : RETAKE_DELAY_S apres qu'une base passe blanche, une copie de son convoi de
+    -- renfort part de (x, y) vers l'aerodrome par la route. Arrive a moins de RETAKE_RADIUS d'une base encore blanche :
+    -- elle redevient rouge (plus capturable). Convoi detruit ou base deja bleue : rien. Un convoi par base blanchie.
+    function StartRetake(name)
+        local r, ab = RETAKE[name], BaseAirbase(name)
+        if BaseState[name] ~= "white" or not ab then return end
+        -- GetSpawner et pas SPAWN:New : 3 bases copient "sochi convoie", un SPAWN neuf renommerait #001 et effacerait le convoi d'avant
+        local ok, grp = pcall(function() return GetSpawner(r.template):SpawnFromVec3({ x = r.x, y = 0, z = r.y }) end)
+        local g = ok and grp and grp:GetDCSObject()
+        if not g then env.warning("BLUESKY : reprise " .. name .. " : convoi pas cree : " .. tostring(grp)) return end
+        local q = BaseCenter(ab)
+        local function wp(x, y) return { x = x, y = y, type = "Turning Point", action = "On Road", speed = RETAKE_SPEED } end
+        pcall(function() g:getController():setTask({ id = "Mission", params = { route = { points = { wp(r.x, r.y), wp(q.x, q.z) } } } }) end)
+        local gName = g:getName()
+        MESSAGE:New("COMMANDEMENT : un convoi russe part reprendre " .. name .. " !" ..
+            "\nCapturez la base avant son arrivee (F10 > LOGISTIQUE, F10 > MISSIONS > CAPTURE) ou detruisez le convoi." ..
+            WhereIs(g:getUnit(1):getPoint()), 20):ToAll()
+        env.info("BLUESKY : reprise, convoi " .. gName .. " en route vers " .. name)
+        timer.scheduleFunction(function()
+            if BaseState[name] ~= "white" then return end -- capturee entre-temps : la base reste bleue
+            local cg, alive, near = Group.getByName(gName), false, false
+            for _, u in ipairs(cg and cg:getUnits() or {}) do
+                if u:isExist() and u:getLife() > 0 then
+                    alive = true
+                    near = near or Distance2D(u:getPoint(), q) <= RETAKE_RADIUS
+                end
+            end
+            if not alive then
+                MESSAGE:New("COMMANDEMENT : convoi de reprise detruit. " .. name .. " reste neutre (blanche), a capturer.", 15):ToAll()
+                env.info("BLUESKY : reprise, convoi vers " .. name .. " detruit")
+                return
+            end
+            if near then
+                SetBaseSide(name, coalition.side.RED)
+                MESSAGE:New("COMMANDEMENT : le convoi russe est arrive. " .. name .. " est de nouveau russe (rouge).", 20):ToAll()
+                env.info("BLUESKY : reprise, " .. name .. " rouge")
+                return
+            end
+            return timer.getTime() + 10
+        end, nil, timer.getTime() + 10)
     end
 
     -- crew : equipage a recompenser (nil : achat, pas de bonus)
@@ -3204,7 +3346,7 @@ do
     local function WhiteBaseAt(u)
         for _, c in ipairs(CAMPAIGN) do
             local ab = BaseState[c.base] == "white" and BaseAirbase(c.base)
-            if ab and Distance2D(ab:getPoint(), u:getPoint()) <= CAPTURE_RADIUS then return c.base end
+            if ab and Distance2D(BaseCenter(ab), u:getPoint()) <= CAPTURE_RADIUS then return c.base end
         end
     end
 
@@ -3468,8 +3610,11 @@ do
         if event.id == world.event.S_EVENT_LAND then
             BuyOrders[name], BuyBusy[o.base] = nil, nil
             local ab = BaseAirbase(o.base)
-            if ab and Distance2D(ab:getPoint(), u:getPoint()) <= CAPTURE_RADIUS then
-                Capture(o.base, o.kind .. " achete par " .. o.buyer)
+            if ab and Distance2D(BaseCenter(ab), u:getPoint()) <= CAPTURE_RADIUS then
+                if not Capture(o.base, o.kind .. " achete par " .. o.buyer) then -- 14/12 : reprise par le convoi russe, ou deja prise par un autre
+                    MESSAGE:New("ACHAT : le " .. o.kind .. " de " .. o.buyer .. " arrive trop tard, " .. o.base ..
+                        (BaseState[o.base] == "blue" and " est deja bleue" or " est de nouveau russe") .. " (credits perdus).", 12):ToCoalition(BLUE_SIDE)
+                end
             else
                 MESSAGE:New("ACHAT : le " .. o.kind .. " de " .. o.buyer .. " s'est pose ailleurs qu'a " .. o.base .. ".", 10):ToCoalition(BLUE_SIDE)
             end

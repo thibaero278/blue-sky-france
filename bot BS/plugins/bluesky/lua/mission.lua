@@ -205,7 +205,8 @@ end
 -- Les tables des pilotes sont modifiées sur place : le script garde ses références.
 -- removeJson : pilotes supprimés (RGPD) sur R2D2, retirés du fichier.
 -- id, part, parts : envoi en plusieurs morceaux, appliqué d'un coup quand tous sont arrivés.
-function dcsbot.bsSetScores(json, removeJson, id, part, parts)
+-- aliasJson (11/12, dernier morceau) : {ancien pseudo: pilote}, regroupements de R2D2 → BSAlias du script.
+function dcsbot.bsSetScores(json, removeJson, id, part, parts, aliasJson)
     local all = net.json2lua(json)
     if type(all) ~= 'table' or not InitPlayer or not SaveScores then return end
     if (parts or 1) > 1 then
@@ -213,12 +214,20 @@ function dcsbot.bsSetScores(json, removeJson, id, part, parts)
         if not BS_PUSH.parts[part] then BS_PUSH.got = BS_PUSH.got + 1 end
         BS_PUSH.parts[part] = all
         if removeJson then BS_PUSH.remove = removeJson end
+        if aliasJson then BS_PUSH.alias = aliasJson end
         if BS_PUSH.got < parts then return end
-        all, removeJson = {}, BS_PUSH.remove
+        all, removeJson, aliasJson = {}, BS_PUSH.remove, BS_PUSH.alias
         for _, chunk in pairs(BS_PUSH.parts) do
             for name, p in pairs(chunk) do all[name] = p end
         end
         BS_PUSH = nil
+    end
+    local alias = aliasJson and net.json2lua(aliasJson)
+    if type(alias) == 'table' and BSAlias then
+        for k in pairs(BSAlias) do BSAlias[k] = nil end  -- même table : le script garde sa référence
+        for old, now in pairs(alias) do
+            if type(old) == 'string' and type(now) == 'string' and old ~= now then BSAlias[old] = now end
+        end
     end
     for name, p in pairs(all) do
         local s = InitPlayer(name)

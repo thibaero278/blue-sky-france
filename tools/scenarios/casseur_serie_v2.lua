@@ -21,7 +21,7 @@ return {
         { t = 1390, lua = function(F) F.unitOf("Dex").gear = 0.5 end },
         { t = 1400, land = { player = "Dex", at = CVN, speed = 15 } },
         { t = 1411, check = { points = { Dex = 4 }, stats = { Dex = { traps = 1, serie = "1" } },
-            message = { player = "Dex", has = "Serie : pose rate, vol neutre (1 vol(s), x1,5)" } } },
+            message = { player = "Dex", has = "SERIE : pose ratee, vol neutre, serie gardee : 1 vol(s), prochain vol x1,5" } } },
         -- slot quitté en vol : série perdue
         { t = 1600, lua = function(F) F.unitOf("Dex").gear = 1 end },
         { t = 1601, takeoff = { player = "Dex", alt = 3000, speed = 200 } },
